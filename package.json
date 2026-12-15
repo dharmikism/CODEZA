@@ -12,7 +12,7 @@
     "dev": "concurrently -n web,rt -c cyan,magenta \"npm run dev -w @codeza/web\" \"npm run dev -w @codeza/realtime\"",
     "dev:web": "npm run dev -w @codeza/web",
     "dev:realtime": "npm run dev -w @codeza/realtime",
-    "db:up": "docker compose up -d postgres",
+    "db:up": "docker compose up -d --wait postgres",
     "db:migrate": "npm run migrate -w @codeza/db",
     "db:generate": "npm run generate -w @codeza/db",
     "db:seed": "npm run seed -w @codeza/db",
@@ -21,8 +21,10 @@
     "judge:selftest": "npm run selftest -w @codeza/judge",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "setup": "npm run db:up && npm run runner:build && npm run db:migrate && npm run db:seed",
-    "e2e": "npm run e2e -w @codeza/scripts"
+    "setup": "npm run db:up && npm run runner:build && npm run migrate:deploy -w @codeza/db && npm run db:seed",
+    "e2e": "npm run e2e -w @codeza/scripts",
+    "e2e:ui": "npm run e2e:ui -w @codeza/scripts",
+    "e2e:edge": "npm run e2e:edge -w @codeza/scripts"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

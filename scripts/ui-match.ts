@@ -1,0 +1,164 @@
+/**
+ * Browser end-to-end test: two separate browser contexts (like a normal and a private
+ * window) sign up, queue, get matched and play a full match through the real UI.
+ * Saves screenshots to SCREENSHOT_DIR (default ./screenshots).
+ *
+ *   npm run dev            (in another terminal)
+ *   npm run e2e:ui
+ */
+import { config } from "dotenv";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { mkdirSync } from "node:fs";
+config({ path: join(dirname(fileURLToPath(import.meta.url)), "../.env"), quiet: true } as never);
+
+import { chromium, type Page } from "playwright";
+import { prisma } from "@codeza/db";
+
+const BASE = process.env.WEB_ORIGIN?.split(",")[0] ?? "http://localhost:3000";
+const OUT = resolve(process.env.SCREENSHOT_DIR ?? "screenshots");
+mkdirSync(OUT, { recursive: true });
+
+const stamp = Date.now().toString(36).slice(-5);
+const players = [
+  { username: `ui_ada_${stamp}`, email: `ui_ada_${stamp}@bots.codeza.local`, password: "correct-horse-1" },
+  { username: `ui_bo_${stamp}`, email: `ui_bo_${stamp}@bots.codeza.local`, password: "correct-horse-2" },
+];
+
+let step = 0;
+async function shot(page: Page, name: string) {
+  const file = join(OUT, `${String(++step).padStart(2, "0")}-${name}.png`);
+  await page.screenshot({ path: file });
+  console.log(`  📸 ${file}`);
+}
+
+function ok(msg: string) {
+  console.log(`✓ ${msg}`);
+}
+
+async function cleanup() {
+  const bots = await prisma.user.findMany({ where: { email: { endsWith: "@bots.codeza.local" } }, select: { id: true } });
+  const ids = bots.map((b) => b.id);
+  if (!ids.length) return;
+  await prisma.match.deleteMany({ where: { players: { some: { userId: { in: ids } } } } });
+  await prisma.user.deleteMany({ where: { id: { in: ids } } });
+}
+
+/** Replaces the Monaco model content the way a user edit would (fires onChange). */
+async function setCode(page: Page, code: string) {
+  await page.waitForFunction(() => (window as any).monaco?.editor?.getModels?.().length > 0, null, { timeout: 60_000 });
+  await page.evaluate((c) => (window as any).monaco.editor.getModels()[0].setValue(c), code);
+}
+
+async function main() {
+  const browser = await chromium.launch();
+  const ctxA = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctxB = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const [a, b] = await Promise.all([ctxA.newPage(), ctxB.newPage()]);
+  for (const [p, n] of [[a, "A"], [b, "B"]] as const) {
+    p.on("pageerror", (e) => console.log(`  [${n} page error] ${e.message}`));
+  }
+
+  try {
+    await a.goto(BASE);
+    await shot(a, "landing");
+
+    // Sign up both players through the form.
+    for (const [page, pl] of [[a, players[0]], [b, players[1]]] as const) {
+      await page.goto(`${BASE}/signup`);
+      await page.fill('input[name="username"]', pl.username);
+      await page.fill('input[name="email"]', pl.email);
+      await page.fill('input[name="password"]', pl.password);
+      await page.click('button:has-text("Sign up")');
+      await page.waitForURL("**/play");
+    }
+    ok("both players signed up and landed on /play");
+    await shot(a, "play-idle");
+
+    // Queue
+    await a.click('button:has-text("Find match")');
+    await a.waitForSelector("text=Looking for an opponent");
+    await shot(a, "play-searching");
+    await b.click('button:has-text("Find match")');
+    await Promise.all([a.waitForURL("**/match/**", { timeout: 30_000 }), b.waitForURL("**/match/**", { timeout: 30_000 })]);
+    const matchId = a.url().split("/match/")[1];
+    if (b.url().split("/match/")[1] !== matchId) throw new Error("players landed in different matches");
+    ok(`matched into ${matchId}`);
+
+    await a.waitForSelector("text=Examples", { timeout: 30_000 });
+    await b.waitForSelector("text=Examples", { timeout: 30_000 });
+    await a.waitForFunction(() => (window as any).monaco?.editor?.getModels?.().length > 0, null, { timeout: 60_000 });
+    await shot(a, "match-start");
+
+    const mp = await prisma.matchPlayer.findFirstOrThrow({ where: { matchId }, include: { problem: true } });
+    const reference = mp.problem.referenceSolution!;
+    ok(`problem: ${mp.problem.title}`);
+
+    // B pastes a wrong solution and submits.
+    await setCode(b, "print(0)\n");
+    await b.click('button:has-text("Submit")');
+    await b.waitForSelector("td:has-text('Wrong answer')", { timeout: 60_000 });
+    ok("B sees Wrong answer");
+    await shot(b, "b-wrong-answer");
+    await a.waitForSelector("text=last: wrong answer", { timeout: 15_000 });
+    ok("A sees B's wrong answer live");
+
+    // A types something to trigger "typing" for B, then runs samples with the reference.
+    await a.click(".monaco-editor");
+    await a.keyboard.type("# thinking");
+    await b.waitForSelector("text=typing", { timeout: 10_000 });
+    ok("B sees A typing");
+    await setCode(a, reference);
+    await a.click('button:has-text("Run samples")');
+    await a.waitForSelector("text=Example 1:", { timeout: 60_000 });
+    const sampleText = await a.locator("p", { hasText: /^Example \d+:/ }).allInnerTexts();
+    if (!sampleText.every((t) => t.includes("Accepted"))) throw new Error(`sample run failed: ${sampleText.join(" | ")}`);
+    ok("A's sample run passes");
+    await shot(a, "a-sample-run");
+
+    // A simulates a tab switch (logged) and submits.
+    // Passed as a string: tsx would otherwise inject helpers the browser does not have.
+    await a.evaluate(`
+      Object.defineProperty(document, "hidden", { configurable: true, get: function () { return true; } });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "hidden", { configurable: true, get: function () { return false; } });
+      document.dispatchEvent(new Event("visibilitychange"));
+    `);
+    await a.click('button:has-text("Submit")');
+    await a.waitForSelector("text=Victory", { timeout: 60_000 });
+    await b.waitForSelector("text=Defeat", { timeout: 15_000 });
+    ok("A sees Victory, B sees Defeat");
+    await shot(a, "a-victory");
+    await shot(b, "b-defeat");
+
+    // Summary, profile, leaderboard
+    await a.click('a:has-text("Match summary")');
+    await a.waitForSelector("text=Integrity log");
+    await shot(a, "summary");
+    await a.goto(`${BASE}/profile/${players[0].username}`);
+    await a.waitForSelector("text=Recent matches");
+    await shot(a, "profile");
+    await a.goto(`${BASE}/leaderboard`);
+    await a.waitForSelector(`text=${players[0].username}`);
+    await shot(a, "leaderboard");
+    ok("summary, profile and leaderboard render");
+
+    const events = await prisma.antiCheatEvent.groupBy({ by: ["type"], where: { matchId }, _count: true });
+    console.log("  anti-cheat events:", events.map((e) => `${e.type}×${e._count}`).join(", ") || "none");
+
+    console.log("\nUI end-to-end match passed.");
+  } catch (err) {
+    await shot(a, "failure-A").catch(() => {});
+    await shot(b, "failure-B").catch(() => {});
+    throw err;
+  } finally {
+    await browser.close();
+    if (!process.env.KEEP_BOTS) await cleanup();
+    await prisma.$disconnect();
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

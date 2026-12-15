@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OnMount } from "@monaco-editor/react";
 import ReactMarkdown from "react-markdown";
@@ -28,6 +29,7 @@ const Editor = dynamic(() => import("@monaco-editor/react").then((m) => m.defaul
 const draftKey = (matchId: string) => `codeza:draft:${matchId}`;
 
 export function MatchRoom({ matchId, userId }: { matchId: string; userId: string }) {
+  const router = useRouter();
   const [socket, setSocket] = useState<CodezaSocket | null>(null);
   const connected = useSocketConnected(socket);
   const [state, setState] = useState<MatchStateDTO | null>(null);
@@ -86,6 +88,8 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       setResult(r);
       setShowResult(true);
       setState((st) => (st ? { ...st, status: r.endReason === "ABORTED" ? "ABORTED" : "FINISHED" } : st));
+      localStorage.removeItem(draftKey(matchId));
+      router.refresh(); // re-render the server nav with the new rating
     };
     const onNotice = ({ message }: { message: string }) => notify(message, "info");
 
@@ -102,7 +106,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       s.off("match:end", onEnd);
       s.off("match:notice", onNotice);
     };
-  }, [matchId, notify]);
+  }, [matchId, notify, router]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 250);

@@ -1,0 +1,54 @@
+# Progress log
+
+Built overnight on 2026-12-16 from the approved architecture proposal.
+
+## Decisions made without you (easy to change)
+
+| Question | Default chosen | Where to change |
+|---|---|---|
+| When does a match end? | The first Accepted submission wins, ordered by when the server *received* it. If the rival submitted within 2 s of that, the server waits for their verdict, and if both are accepted the faster runtime on the large tests wins. If nobody solves it in time, it's a draw. | `packages/shared/src/winner.ts`, `GAME.tieWindowMs` |
+| Match length | 15 minutes | `MATCH_DURATION_SEC` in `.env` |
+| Code execution | Custom Docker sandbox, with Judge0 as an option | `JUDGE_EXECUTOR=judge0` |
+| Disconnects | 30 s grace, then the player who left loses. If both leave, the match is aborted with no rating change. | `RECONNECT_GRACE_SEC` |
+| Starting rank | Y (the conservative rating 1500 − 2·350 = 800 falls in the first band above Z) | `packages/shared/src/tiers.ts` |
+
+## Done ✅
+
+- [x] Monorepo with npm workspaces, docker-compose Postgres, Prisma schema (designed for player-written problems)
+- [x] Sandbox runner image and harness: CPU, memory, output, pid and network limits; 12/12 self-test cases pass
+- [x] Judge package: `Executor` interface, `DockerExecutor`, `Judge0Executor`, grader that never leaks hidden tests, `validateProblem()`
+- [x] 10 seed problems (difficulty 1–4) with generated hidden and large tests, an independent TypeScript oracle, and Python reference solutions validated in the sandbox
+- [x] Glicko-2 rating, Z–A tiers from the conservative rating, unit tested
+- [x] Realtime server:
+  - socket auth
+  - matchmaking with a widening window
+  - server-authoritative timer
+  - judging queue
+  - winner rules with tie window
+  - forfeit, disconnect grace, reconnect
+  - draft autosave
+  - anti-cheat ingestion
+- [x] Web app:
+  - signup/login
+  - queue page
+  - match room: Monaco, countdown, live opponent status (typing / running / judging / verdict / progress), sample runs, submissions, result overlay
+  - profile, leaderboard, match summary with integrity log and code
+- [x] Tests:
+  - unit tests
+  - sandbox self-test
+  - socket e2e
+  - **browser e2e with two separate browser contexts**
+  - edge cases: forfeit, disconnect, reconnect, timeout draw, simultaneous solves, rival's wrong answer inside the tie window
+
+## Next up
+
+See the bottom of this file for the live list. Items are checked off as they land.
+
+### Live list
+
+- [ ] Fresh-clone check: follow the README from an empty folder
+- [ ] Full docker-compose option (web + realtime in containers, not just Postgres)
+- [ ] Leaving the match page (client-side navigation) detaches from the match, like closing the tab does
+- [ ] "Waiting for opponent to open the match" state, plus tab-title alert when a match is found
+- [ ] Rate limiting on login, signup and sockets
+- [ ] GitHub Actions CI: typecheck, unit tests, sandbox self-test

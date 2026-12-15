@@ -7,19 +7,13 @@
  *   npm run dev:realtime     (in another terminal)
  *   npm run e2e
  */
-import { config } from "dotenv";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-config({ path: join(dirname(fileURLToPath(import.meta.url)), "../.env"), quiet: true } as never);
+import type { MatchResultDTO, MatchStateDTO, SubmissionDTO } from "@codeza/shared";
+import { bot, call, cleanupBots, connect as connectTo, once, prisma } from "./lib";
 
-import { SignJWT } from "jose";
-import { io, type Socket } from "socket.io-client";
-import { prisma } from "@codeza/db";
-import type { ClientToServerEvents, MatchResultDTO, MatchStateDTO, ServerToClientEvents, SubmissionDTO } from "@codeza/shared";
-
-type S = Socket<ServerToClientEvents, ClientToServerEvents>;
 const URL = process.env.NEXT_PUBLIC_REALTIME_URL ?? "http://localhost:4000";
-const key = new TextEncoder().encode(process.env.JWT_SECRET!);
+const connect = (u: { id: string; username: string }) => connectTo(URL, u);
+const user = bot;
+const cleanup = cleanupBots;
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) {
@@ -27,54 +21,6 @@ function assert(cond: unknown, msg: string): asserts cond {
     process.exit(1);
   }
   console.log(`✓ ${msg}`);
-}
-
-async function user(name: string) {
-  return prisma.user.upsert({
-    where: { username: name },
-    create: { username: name, email: `${name}@bots.codeza.local`, passwordHash: "!" },
-    update: { rating: 1500, rd: 350, volatility: 0.06 },
-  });
-}
-
-async function connect(u: { id: string; username: string }): Promise<S> {
-  const token = await new SignJWT({ username: u.username })
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(u.id)
-    .setIssuer("codeza-web")
-    .setAudience("codeza-realtime")
-    .setExpirationTime("5m")
-    .sign(key);
-  const s: S = io(URL, { auth: { token }, transports: ["websocket"] });
-  await new Promise<void>((res, rej) => {
-    s.on("connect", () => res());
-    s.on("connect_error", (e) => rej(e));
-  });
-  return s;
-}
-
-const call = <T>(fn: (ack: (r: { ok: boolean; data?: T; error?: string }) => void) => void) =>
-  new Promise<T>((res, rej) => fn((r) => (r.ok ? res(r.data as T) : rej(new Error(r.error)))));
-
-const once = <T>(s: S, ev: keyof ServerToClientEvents, pred: (x: T) => boolean = () => true, ms = 60_000) =>
-  new Promise<T>((res, rej) => {
-    const t = setTimeout(() => rej(new Error(`timeout waiting for ${ev}`)), ms);
-    const h = (x: T) => {
-      if (!pred(x)) return;
-      clearTimeout(t);
-      s.off(ev, h as never);
-      res(x);
-    };
-    s.on(ev, h as never);
-  });
-
-/** Removes the bot accounts and their matches so they never show up on the leaderboard. */
-async function cleanup() {
-  const bots = await prisma.user.findMany({ where: { email: { endsWith: "@bots.codeza.local" } }, select: { id: true } });
-  const ids = bots.map((b) => b.id);
-  if (!ids.length) return;
-  await prisma.match.deleteMany({ where: { players: { some: { userId: { in: ids } } } } });
-  await prisma.user.deleteMany({ where: { id: { in: ids } } });
 }
 
 async function main() {

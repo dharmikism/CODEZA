@@ -1,0 +1,167 @@
+/**
+ * Edge cases, run against a dedicated realtime server with short timers:
+ * forfeit, disconnect, reconnect within grace, timeout draw, near-simultaneous solves.
+ *
+ *   npm run e2e:edge     (needs Postgres + the runner image; starts its own server on :4100)
+ */
+import { spawn, type ChildProcess } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { MatchResultDTO, MatchStateDTO, SubmissionDTO } from "@codeza/shared";
+import { bot, call, check, cleanupBots, connect, once, prisma, sleep, type BotSocket } from "./lib";
+
+const PORT = 4100;
+const URL = `http://localhost:${PORT}`;
+const DURATION_SEC = 8;
+const GRACE_SEC = 3;
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+async function startServer(): Promise<ChildProcess> {
+  const child = spawn(process.execPath, ["--import", "tsx", "apps/realtime/src/index.ts"], {
+    cwd: root,
+    env: { ...process.env, REALTIME_PORT: String(PORT), MATCH_DURATION_SEC: String(DURATION_SEC), RECONNECT_GRACE_SEC: String(GRACE_SEC), REALTIME_RECOVER: "0" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout!.on("data", (d) => process.env.VERBOSE && process.stdout.write(`  [server] ${d}`));
+  child.stderr!.on("data", (d) => process.stdout.write(`  [server:err] ${d}`));
+  for (let i = 0; i < 60; i++) {
+    try {
+      const r = await fetch(`${URL}/health`);
+      if (r.ok) return child;
+    } catch {}
+    await sleep(500);
+  }
+  child.kill();
+  throw new Error("test realtime server did not start");
+}
+
+let n = 0;
+async function pair(label: string) {
+  const tag = `${label}_${Date.now().toString(36).slice(-4)}${n++}`;
+  const [a, b] = await Promise.all([bot(`edge_a_${tag}`), bot(`edge_b_${tag}`)]);
+  const [sa, sb] = await Promise.all([connect(URL, a), connect(URL, b)]);
+  const fa = once<{ matchId: string }>(sa, "match:found");
+  const fb = once<{ matchId: string }>(sb, "match:found");
+  await call((ack) => sa.emit("queue:join", ack as never));
+  await call((ack) => sb.emit("queue:join", ack as never));
+  const [{ matchId }] = await Promise.all([fa, fb]);
+  const state = await call<MatchStateDTO>((ack) => sa.emit("match:join", matchId, ack as never));
+  await call<MatchStateDTO>((ack) => sb.emit("match:join", matchId, ack as never));
+  const problem = await prisma.problem.findUniqueOrThrow({ where: { slug: state.problem.slug } });
+  return { a, b, sa, sb, matchId, reference: problem.referenceSolution! };
+}
+
+const close = (...ss: BotSocket[]) => ss.forEach((s) => s.close());
+
+async function forfeit() {
+  console.log("\n— forfeit");
+  const { a, b, sa, sb, matchId } = await pair("ff");
+  const end = once<MatchResultDTO>(sb, "match:end");
+  await call((ack) => sa.emit("match:forfeit", matchId, ack as never));
+  const r = await end;
+  check(r.winnerId === b.id && r.endReason === "FORFEIT", "forfeiting player loses");
+  const lost = r.players.find((p) => p.userId === a.id)!;
+  check(lost.ratingAfter < lost.ratingBefore, "forfeit costs rating");
+  close(sa, sb);
+}
+
+async function disconnect() {
+  console.log("\n— disconnect beyond grace");
+  const { a, sa, sb } = await pair("dc");
+  const end = once<MatchResultDTO>(sa, "match:end", () => true, (GRACE_SEC + 5) * 1000);
+  const offline = once<{ connected: boolean }>(sa, "match:opponent", (s) => !s.connected);
+  const t0 = Date.now();
+  sb.close();
+  await offline;
+  check(true, "opponent sees the disconnect");
+  const r = await end;
+  const waited = (Date.now() - t0) / 1000;
+  check(r.winnerId === a.id && r.endReason === "DISCONNECT", `remaining player wins after ${waited.toFixed(1)}s`);
+  check(waited >= GRACE_SEC - 0.5, "grace period respected");
+  close(sa);
+}
+
+async function reconnect() {
+  console.log("\n— reconnect within grace");
+  const { b, sa, sb, matchId } = await pair("rc");
+  let ended = false;
+  sa.on("match:end", () => (ended = true));
+  sb.close();
+  await sleep(1000);
+  const sb2 = await connect(URL, b);
+  const st = await call<MatchStateDTO>((ack) => sb2.emit("match:join", matchId, ack as never));
+  check(st.status === "ACTIVE", "rejoined the live match");
+  await sleep((GRACE_SEC + 1) * 1000);
+  check(!ended, "match continues after reconnecting");
+  const end = once<MatchResultDTO>(sb2, "match:end");
+  await call((ack) => sa.emit("match:forfeit", matchId, ack as never));
+  await end;
+  close(sa, sb2);
+}
+
+async function timeout() {
+  console.log("\n— timeout draw");
+  const { a, b, sa, sb, matchId } = await pair("to");
+  // A wrong submission keeps it interesting but must not decide anything.
+  await call((ack) => sa.emit("match:submit", { matchId, code: "print(-1)" }, ack as never));
+  const r = await once<MatchResultDTO>(sb, "match:end", () => true, (DURATION_SEC + 10) * 1000);
+  check(r.winnerId === null && r.endReason === "TIMEOUT", "nobody solved: draw on timeout");
+  const pa = r.players.find((p) => p.userId === a.id)!;
+  check(Math.abs(pa.ratingAfter - pa.ratingBefore) < 1, "equal players: draw barely moves ratings");
+  const [ua, ub] = await Promise.all([prisma.user.findUniqueOrThrow({ where: { id: a.id } }), prisma.user.findUniqueOrThrow({ where: { id: b.id } })]);
+  check(ua.draws === 1 && ub.draws === 1, "draw recorded for both");
+  const late = await call<SubmissionDTO>((ack) => sb.emit("match:submit", { matchId, code: "print(1)" }, ack as never)).catch((e: Error) => e);
+  check(late instanceof Error, `submission after the end is refused (${(late as Error).message})`);
+  close(sa, sb);
+}
+
+async function simultaneous() {
+  console.log("\n— near-simultaneous solves");
+  const { sa, sb, matchId, reference } = await pair("tie");
+  const end = once<MatchResultDTO>(sa, "match:end");
+  await Promise.all([
+    call((ack) => sa.emit("match:submit", { matchId, code: reference }, ack as never)),
+    call((ack) => sb.emit("match:submit", { matchId, code: reference + "\n# same\n" }, ack as never)),
+  ]);
+  const r = await end;
+  check(r.players.every((p) => p.solvedAt !== null), "server waited for both verdicts inside the tie window");
+  check(["SOLVED", "TIEBREAK_RUNTIME", "DRAW"].includes(r.endReason), `decided by ${r.endReason}${r.winnerId ? "" : " (dead heat)"}`);
+  const times = r.players.map((p) => `${p.username.slice(0, 8)}: ${p.largeRuntimeMs} ms`).join(", ");
+  console.log(`  large-test runtimes: ${times}`);
+  close(sa, sb);
+}
+
+async function lateWrongInsideWindow() {
+  console.log("\n— opponent's wrong answer inside the tie window");
+  const { a, sa, sb, matchId, reference } = await pair("lw");
+  const end = once<MatchResultDTO>(sa, "match:end");
+  await call((ack) => sa.emit("match:submit", { matchId, code: reference }, ack as never));
+  await sleep(300);
+  await call((ack) => sb.emit("match:submit", { matchId, code: "print(0)" }, ack as never));
+  const r = await end;
+  check(r.winnerId === a.id && r.endReason === "SOLVED", "first accepted wins once the rival's verdict is in");
+  close(sa, sb);
+}
+
+async function main() {
+  await cleanupBots();
+  const server = await startServer();
+  try {
+    await forfeit();
+    await disconnect();
+    await reconnect();
+    await timeout();
+    await simultaneous();
+    await lateWrongInsideWindow();
+    console.log("\nAll edge cases passed.");
+  } finally {
+    server.kill();
+    await cleanupBots();
+    await prisma.$disconnect();
+  }
+}
+
+main().catch((e) => {
+  console.error(e.message ?? e);
+  process.exit(1);
+});

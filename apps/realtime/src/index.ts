@@ -146,7 +146,9 @@ io.on("connection", (socket: ClientSocket) => {
 });
 
 async function main() {
-  await matches.recoverOnStartup();
+  // REALTIME_RECOVER=0 lets a second instance (e.g. the edge-case test server) share the database
+  // without aborting matches that belong to the main server.
+  if (process.env.REALTIME_RECOVER !== "0") await matches.recoverOnStartup();
   matchmaker.start();
   httpServer.listen(env.port, () => {
     console.log(`[realtime] listening on :${env.port} (web origin ${env.webOrigin.join(", ")})`);
