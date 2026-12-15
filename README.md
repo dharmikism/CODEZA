@@ -84,6 +84,7 @@ npm run load -- 8        # 8 concurrent matches / 16 bots against the running re
     - **Y to B:** 75-point bands
     - **A:** 2600 and up
   - New players (1500 ± 350) start at **Y** and climb as the system gets more confident in their rating.
+  - Uncertainty grows while a player is inactive: RD rises by one Glicko-2 rating period per day since their last rated match (capped at 350). An idle player's rank letter and leaderboard position slowly drop until they play again; the rating itself does not change.
 - **Sandbox (`runner/`):** each submission runs in a fresh container with these settings:
   - `--network none`
   - read-only root filesystem, plus a tmpfs work directory

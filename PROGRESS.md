@@ -62,3 +62,4 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] Design doc for player-written problems: docs/authored-mode.md
 - [x] Realtime server checks Docker and the sandbox image at startup and prints the fix
 - [x] Load test (`npm run load -- N`): 8 concurrent matches / 16 players pair correctly and all resolve
+- [x] Glicko-2 inactivity: RD grows by one rating period per day since the last rated match (affects rank letter, leaderboard order and matchmaking)
