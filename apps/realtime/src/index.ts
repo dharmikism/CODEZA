@@ -1,0 +1,167 @@
+import { env } from "./env";
+import { createServer } from "node:http";
+import { Server, type Socket } from "socket.io";
+import { prisma } from "@codeza/db";
+import type { Ack, ClientToServerEvents, ServerToClientEvents } from "@codeza/shared";
+import { verifySocketToken, type SocketUser } from "./auth";
+import { Matchmaker } from "./matchmaking";
+import { MatchManager } from "./matches";
+import { UserError } from "./errors";
+
+interface SocketData {
+  user: SocketUser;
+  /** Match ids this socket is currently viewing. */
+  matches: Set<string>;
+}
+
+type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+type ClientSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+
+const httpServer = createServer((req, res) => {
+  if (req.url === "/health") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ ok: true, queue: matchmaker.size, activeMatches: matches.activeCount }));
+    return;
+  }
+  res.writeHead(404).end();
+});
+
+const io: IO = new Server(httpServer, {
+  cors: { origin: env.webOrigin, credentials: true },
+  maxHttpBufferSize: 256 * 1024,
+});
+
+const userRoom = (id: string) => `user:${id}`;
+
+const matches = new MatchManager((userId, event, ...args) => {
+  io.to(userRoom(userId)).emit(event, ...args);
+});
+
+const matchmaker = new Matchmaker(
+  async (a, b) => {
+    await matches.create(a, b);
+  },
+  (userId, status) => io.to(userRoom(userId)).emit("queue:status", status),
+);
+
+/** Wraps an ack handler so thrown errors become `{ ok: false, error }`. */
+function handle<T>(ack: Ack<T> | undefined, fn: () => Promise<T> | T) {
+  const reply: Ack<T> = typeof ack === "function" ? ack : () => {};
+  Promise.resolve()
+    .then(fn)
+    .then((data) => reply({ ok: true, data }))
+    .catch((err) => {
+      if (!(err instanceof UserError)) console.error("[socket] handler error", err);
+      reply({ ok: false, error: err instanceof UserError ? err.message : "Something went wrong" });
+    });
+}
+
+io.use(async (socket, next) => {
+  const user = await verifySocketToken(socket.handshake.auth?.token);
+  if (!user) return next(new Error("unauthorized"));
+  socket.data.user = user;
+  socket.data.matches = new Set();
+  next();
+});
+
+io.on("connection", (socket: ClientSocket) => {
+  const user = socket.data.user;
+  void socket.join(userRoom(user.id));
+
+  const active = matches.activeMatchOf(user.id);
+  if (active) socket.emit("match:found", { matchId: active });
+
+  socket.on("queue:join", (ack) =>
+    handle(ack, async () => {
+      const current = matches.activeMatchOf(user.id);
+      if (current) {
+        socket.emit("match:found", { matchId: current });
+        throw new UserError("You are already in a match");
+      }
+      const u = await prisma.user.findUnique({ where: { id: user.id } });
+      if (!u) throw new UserError("Account not found");
+      return matchmaker.join({
+        userId: u.id,
+        username: u.username,
+        rating: u.rating,
+        rd: u.rd,
+        volatility: u.volatility,
+        joinedAt: Date.now(),
+      });
+    }),
+  );
+
+  socket.on("queue:leave", (ack) =>
+    handle(ack, () => {
+      matchmaker.leave(user.id);
+      io.to(userRoom(user.id)).emit("queue:status", { state: "idle" });
+      return { state: "idle" as const };
+    }),
+  );
+
+  socket.on("match:join", (matchId, ack) =>
+    handle(ack, async () => {
+      if (typeof matchId !== "string") throw new UserError("Bad match id");
+      const state = await matches.join(user.id, matchId);
+      if (!socket.data.matches.has(matchId)) {
+        socket.data.matches.add(matchId);
+        matches.attach(user.id, matchId);
+      }
+      return state;
+    }),
+  );
+
+  socket.on("match:activity", (p) => {
+    if (p && typeof p.matchId === "string") matches.activity(user.id, p.matchId, !!p.typing);
+  });
+
+  socket.on("match:draft", (p) => {
+    if (p && typeof p.matchId === "string") matches.draft(user.id, p.matchId, p.code);
+  });
+
+  socket.on("match:run", (p, ack) => handle(ack, () => matches.runSamples(user.id, String(p?.matchId), p?.code)));
+
+  socket.on("match:submit", (p, ack) => handle(ack, () => matches.submit(user.id, String(p?.matchId), p?.code)));
+
+  socket.on("match:forfeit", (matchId, ack) =>
+    handle(ack, async () => {
+      await matches.forfeit(user.id, String(matchId));
+      return null;
+    }),
+  );
+
+  socket.on("anticheat:events", (p) => {
+    if (p && typeof p.matchId === "string") {
+      matches.recordAntiCheat(user.id, p.matchId, p.events).catch((e) => console.error("[anticheat]", e));
+    }
+  });
+
+  socket.on("disconnect", async () => {
+    for (const matchId of socket.data.matches) matches.detach(user.id, matchId);
+    socket.data.matches.clear();
+    // Leave the queue only when the user has no other open tabs.
+    const remaining = await io.in(userRoom(user.id)).fetchSockets();
+    if (remaining.length === 0) matchmaker.leave(user.id);
+  });
+});
+
+async function main() {
+  await matches.recoverOnStartup();
+  matchmaker.start();
+  httpServer.listen(env.port, () => {
+    console.log(`[realtime] listening on :${env.port} (web origin ${env.webOrigin.join(", ")})`);
+  });
+}
+
+function shutdown() {
+  matchmaker.stop();
+  io.close();
+  void prisma.$disconnect().finally(() => process.exit(0));
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

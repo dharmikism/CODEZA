@@ -48,7 +48,7 @@ export interface OpponentStatusDTO {
   solved: boolean;
 }
 
-export type EndReason = "SOLVED" | "TIEBREAK_RUNTIME" | "TIMEOUT" | "FORFEIT" | "DISCONNECT" | "DRAW";
+export type EndReason = "SOLVED" | "TIEBREAK_RUNTIME" | "TIMEOUT" | "FORFEIT" | "DISCONNECT" | "DRAW" | "ABORTED";
 export type PlayerResult = "WIN" | "LOSS" | "DRAW";
 
 export interface MatchResultDTO {

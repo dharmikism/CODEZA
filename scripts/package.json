@@ -1,0 +1,17 @@
+{
+  "name": "@codeza/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "tsx e2e-match.ts"
+  },
+  "dependencies": {
+    "@codeza/db": "*",
+    "@codeza/shared": "*",
+    "bcryptjs": "^3.0.2",
+    "dotenv": "^16.4.7",
+    "jose": "^5.9.6",
+    "socket.io-client": "^4.8.1"
+  }
+}

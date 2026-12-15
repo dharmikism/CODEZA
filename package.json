@@ -5,7 +5,8 @@
   "workspaces": [
     "apps/*",
     "packages/*",
-    "problems"
+    "problems",
+    "scripts"
   ],
   "scripts": {
     "dev": "concurrently -n web,rt -c cyan,magenta \"npm run dev -w @codeza/web\" \"npm run dev -w @codeza/realtime\"",
@@ -20,7 +21,8 @@
     "judge:selftest": "npm run selftest -w @codeza/judge",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "setup": "npm run db:up && npm run runner:build && npm run db:migrate && npm run db:seed"
+    "setup": "npm run db:up && npm run runner:build && npm run db:migrate && npm run db:seed",
+    "e2e": "npm run e2e -w @codeza/scripts"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",
