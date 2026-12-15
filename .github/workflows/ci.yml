@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: codeza
+          POSTGRES_PASSWORD: codeza
+          POSTGRES_DB: codeza
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U codeza -d codeza"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://codeza:codeza@localhost:5433/codeza?schema=public
+      JWT_SECRET: ci-secret-not-for-production
+      NEXT_PUBLIC_REALTIME_URL: http://localhost:4000
+      WEB_ORIGIN: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: cp .env.example .env
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build sandbox image
+        run: npm run runner:build
+      - name: Sandbox self-test
+        run: npm run judge:selftest
+      - name: Migrate and seed (validates every reference solution in the sandbox)
+        run: npm run migrate:deploy -w @codeza/db && npm run db:seed
+      - name: Build web app
+        run: npm run build -w @codeza/web
+      - name: Socket end-to-end match
+        run: |
+          npx tsx apps/realtime/src/index.ts > realtime.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:4000/health && break; sleep 1; done
+          npm run e2e
+          npm run e2e:edge
+      - if: failure()
+        run: cat realtime.log || true
