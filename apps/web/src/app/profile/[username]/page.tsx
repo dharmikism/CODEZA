@@ -4,6 +4,7 @@ import { prisma } from "@codeza/db";
 import { TIER_LETTERS, conservativeRating, tierOf, tierProgress } from "@codeza/shared";
 import { TierBadge } from "@/components/TierBadge";
 import { END_REASON_SHORT, timeAgo } from "@/components/format";
+import { RatingChart, type RatingPoint } from "@/components/RatingChart";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,25 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
       match: { include: { players: { include: { user: { select: { username: true, id: true } } } } } },
     },
   });
+
+  // Rating after each finished match, oldest first (last 100), starting from the signup rating.
+  const rated = await prisma.matchPlayer.findMany({
+    where: { userId: user.id, match: { status: "FINISHED" }, ratingAfter: { not: null } },
+    orderBy: { match: { finishedAt: "desc" } },
+    take: 100,
+    include: { match: { select: { finishedAt: true, players: { select: { userId: true, user: { select: { username: true } } } } } } },
+  });
+  rated.reverse();
+  const chart: RatingPoint[] = rated.length
+    ? [
+        { at: user.createdAt.toISOString(), rating: rated[0].ratingBefore, label: rated.length === 100 ? "100 matches ago" : "Joined" },
+        ...rated.map((r) => ({
+          at: (r.match.finishedAt ?? new Date()).toISOString(),
+          rating: r.ratingAfter!,
+          label: `${r.result === "WIN" ? "Win" : r.result === "LOSS" ? "Loss" : "Draw"} vs ${r.match.players.find((p) => p.userId !== user.id)?.user.username ?? "?"}`,
+        })),
+      ]
+    : [];
 
   const tier = tierOf(user.rating, user.rd);
   const next = TIER_LETTERS[TIER_LETTERS.indexOf(tier) + 1];
@@ -64,6 +84,13 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           />
         </dl>
       </section>
+
+      {chart.length >= 2 && (
+        <section className="mt-6 rounded-2xl border border-line bg-surface p-5">
+          <h2 className="mb-3 text-sm font-medium uppercase tracking-widest text-muted">Rating history</h2>
+          <RatingChart points={chart} />
+        </section>
+      )}
 
       <h2 className="mt-10 mb-3 text-sm font-medium uppercase tracking-widest text-muted">Recent matches</h2>
       {history.length === 0 ? (
