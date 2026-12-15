@@ -98,6 +98,7 @@ async function main() {
     await setCode(b, "print(0)\n");
     await b.click('button:has-text("Submit")');
     await b.waitForSelector("td:has-text('Wrong answer')", { timeout: 60_000 });
+    await b.waitForSelector("text=failed on example 1", { timeout: 5_000 });
     ok("B sees Wrong answer");
     await shot(b, "b-wrong-answer");
     await a.waitForSelector("text=last: wrong answer", { timeout: 15_000 });

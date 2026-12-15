@@ -347,6 +347,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
             setCustomInput={setCustomInput}
             customRun={customRun}
             onRunCustom={runCustom}
+            sampleCount={state.problem.samples.length}
           />
         </section>
       </div>
@@ -531,8 +532,11 @@ function OutputPanel(props: {
   setCustomInput: (s: string) => void;
   customRun: SampleRunDTO | null;
   onRunCustom: () => void;
+  /** Tests 1..sampleCount are the visible examples (judging runs them first). */
+  sampleCount: number;
 }) {
   const { panel, setPanel, run, subs } = props;
+  const failedLabel = (n: number) => (n <= props.sampleCount ? `failed on example ${n}` : `failed on hidden test ${n - props.sampleCount}`);
   const sorted = useMemo(() => [...subs].sort((a, b) => b.submittedAt - a.submittedAt), [subs]);
   const tab = (id: Panel, label: string) => (
     <button
@@ -595,7 +599,7 @@ function OutputPanel(props: {
                     {s.verdict === "QUEUED" || s.verdict === "RUNNING" ? "" : `${s.passed}/${s.total} tests`}
                   </td>
                   <td className="py-2 pr-3 text-xs text-muted">
-                    {s.failedTest && s.verdict !== "ACCEPTED" && s.verdict !== "COMPILE_ERROR" ? `failed on test ${s.failedTest}` : ""}
+                    {s.failedTest && s.verdict !== "ACCEPTED" && s.verdict !== "COMPILE_ERROR" && s.verdict !== "INTERNAL_ERROR" ? failedLabel(s.failedTest) : ""}
                     {s.message && <span className="ml-1 font-mono text-bad/90">{s.message}</span>}
                   </td>
                   <td className="py-2 text-right font-mono text-xs text-faint">
