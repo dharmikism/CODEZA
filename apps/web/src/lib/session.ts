@@ -50,7 +50,8 @@ export async function signSocketToken(s: Session): Promise<string> {
 export const sessionCookieOptions = {
   httpOnly: true,
   sameSite: "lax" as const,
-  secure: process.env.NODE_ENV === "production",
+  // Set COOKIE_SECURE=true when serving over HTTPS.
+  secure: process.env.COOKIE_SECURE === "true",
   path: "/",
   maxAge: SESSION_DAYS * 24 * 60 * 60,
 };

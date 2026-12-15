@@ -38,7 +38,9 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   const [subs, setSubs] = useState<SubmissionDTO[]>([]);
   const [result, setResult] = useState<MatchResultDTO | null>(null);
   const [showResult, setShowResult] = useState(true);
-  const [code, setCode] = useState<string | null>(null);
+  /** Initial editor text. After mount Monaco owns the content (uncontrolled); codeRef mirrors it. */
+  const [initialCode, setInitialCode] = useState<string | null>(null);
+  const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const [run, setRun] = useState<SampleRunDTO | null>(null);
   const [panel, setPanel] = useState<"run" | "subs">("run");
   const [busy, setBusy] = useState<"run" | "submit" | null>(null);
@@ -69,7 +71,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
           setSubs(st.mySubmissions);
           setResult(st.result);
           setClockOffset(st.serverNow - Date.now());
-          setCode((prev) => {
+          setInitialCode((prev) => {
             if (prev !== null) return prev;
             const saved = typeof window !== "undefined" ? localStorage.getItem(draftKey(matchId)) : null;
             const initial = saved ?? st.myDraft ?? st.problem.starterCode;
@@ -116,7 +118,6 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   const onChange = useCallback(
     (value: string | undefined) => {
       const v = value ?? "";
-      setCode(v);
       codeRef.current = v;
       localStorage.setItem(draftKey(matchId), v);
       if (!socket || !live) return;
@@ -182,6 +183,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
 
   const onMount = useCallback<OnMount>(
     (ed) => {
+      editorRef.current = ed;
       ed.onDidPaste((e) => {
         const text = ed.getModel()?.getValueInRange(e.range) ?? "";
         antiCheat.onPaste(text.length, text.split("\n").length);
@@ -209,7 +211,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       </main>
     );
   }
-  if (!state || code === null) {
+  if (!state || initialCode === null) {
     return <main className="grid h-[calc(100vh-3.5rem)] place-items-center text-sm text-muted">{connected ? "Joining match…" : "Connecting…"}</main>;
   }
 
@@ -237,8 +239,12 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
               disabled={!live}
               onClick={() => {
                 if (confirm("Replace your code with the starter template?")) {
-                  antiCheat.markProgrammatic();
-                  onChange(state.problem.starterCode);
+                  const ed = editorRef.current;
+                  const model = ed?.getModel();
+                  if (ed && model) {
+                    antiCheat.markProgrammatic();
+                    ed.executeEdits("reset", [{ range: model.getFullModelRange(), text: state.problem.starterCode }]);
+                  }
                 }
               }}
             >
@@ -264,7 +270,8 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
             <Editor
               language="python"
               theme="vs-dark"
-              value={code}
+              defaultValue={initialCode}
+              path={`match-${matchId}.py`}
               onChange={onChange}
               onMount={onMount}
               options={{

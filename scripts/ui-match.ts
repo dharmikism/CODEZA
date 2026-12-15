@@ -145,6 +145,10 @@ async function main() {
 
     const events = await prisma.antiCheatEvent.groupBy({ by: ["type"], where: { matchId }, _count: true });
     console.log("  anti-cheat events:", events.map((e) => `${e.type}×${e._count}`).join(", ") || "none");
+    const count = (t: string) => events.find((e) => e.type === t)?._count ?? 0;
+    // Exactly one large insert: the scripted code drop in A. Re-renders must never rewrite the editor.
+    if (count("LARGE_INSERT") !== 1 || count("TAB_HIDDEN") !== 1) throw new Error("unexpected anti-cheat event counts");
+    ok("anti-cheat log matches what happened");
 
     console.log("\nUI end-to-end match passed.");
   } catch (err) {

@@ -1,3 +1,5 @@
+name: codeza
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -23,7 +25,66 @@ services:
   runner:
     image: codeza-runner:latest
     build: ./runner
-    profiles: ["build-only"]
+    profiles: ["build-only", "full"]
+    # Builds the image, prints the Python version and exits.
+    entrypoint: ["python3", "--version"]
+
+  # ── Full stack in containers: docker compose --profile full up --build ──
+  # (Alternative to running web/realtime on the host with npm run dev. Don't run both at once: same ports.)
+  migrate:
+    profiles: ["full"]
+    build: .
+    image: codeza-app:latest
+    command: sh -c "npm run migrate:deploy -w @codeza/db && npm run seed -w @codeza/db"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://codeza:codeza@postgres:5432/codeza?schema=public
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres:
+        condition: service_healthy
+      runner:
+        condition: service_completed_successfully
+
+  realtime:
+    profiles: ["full"]
+    image: codeza-app:latest
+    command: npx tsx apps/realtime/src/index.ts
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://codeza:codeza@postgres:5432/codeza?schema=public
+      REALTIME_PORT: "4000"
+      WEB_ORIGIN: http://localhost:3000
+    ports:
+      - "4000:4000"
+    volumes:
+      # Lets the judge start sandbox containers on the host Docker daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    profiles: ["full"]
+    image: codeza-app:latest
+    command: npm run start -w @codeza/web
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://codeza:codeza@postgres:5432/codeza?schema=public
+    ports:
+      - "3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   codeza-pgdata:

@@ -21,6 +21,15 @@ npm 11 may block package install scripts. If `npm install` warns about "install-
 `npm install-scripts approve prisma @prisma/client @prisma/engines esbuild` and then `npm rebuild`.
 The approved list is already in `package.json` under `allowScripts`.
 
+### Or: everything in Docker
+
+```bash
+cp .env.example .env
+docker compose --profile full up --build      # Postgres + migrate/seed + realtime + web
+```
+
+The realtime container mounts `/var/run/docker.sock` so it can start sandbox containers on the host Docker daemon. This works with Docker Desktop on Windows/macOS and on Linux. Use either this **or** `npm run dev`, not both (same ports). Stop it with `docker compose --profile full down`.
+
 ### Play a match against yourself
 
 1. Open http://localhost:3000 in a normal window and sign up (e.g. `alice`).

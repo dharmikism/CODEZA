@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { resetSocket } from "@/lib/socket";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
-  const router = useRouter();
   const params = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,8 +28,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     }
     resetSocket();
     const next = params.get("next");
-    router.push(next && next.startsWith("/") ? next : "/play");
-    router.refresh();
+    // Full navigation: drops router-cache entries prefetched while logged out (which redirect to /login).
+    window.location.assign(next && next.startsWith("/") && !next.startsWith("//") ? next : "/play");
   }
 
   const input = "w-full rounded-lg border border-line bg-surface-2 px-3 py-2.5 outline-none focus:border-accent";
