@@ -47,3 +47,11 @@ export function tierColor(letter: string): string {
   if (i >= 7) return "#38d9a9";
   return "#9aa5b1";
 }
+
+/** Conservative-rating range of tier index i: [min, max). null means unbounded. */
+export function tierRange(i: number): { min: number | null; max: number | null } {
+  if (i <= 0) return { min: null, max: TIER_FLOOR };
+  if (i >= TIER_LETTERS.length - 1) return { min: TIER_CEIL, max: null };
+  const min = TIER_FLOOR + (i - 1) * TIER_STEP;
+  return { min, max: min + TIER_STEP };
+}

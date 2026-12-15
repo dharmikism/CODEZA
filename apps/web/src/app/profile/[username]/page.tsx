@@ -61,7 +61,9 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-3xl font-semibold">{user.username}</h1>
           <p className="mt-1 text-sm text-muted">
-            Tier {tier}
+            <Link href="/ranks" className="hover:text-accent hover:underline">
+              Tier {tier}
+            </Link>
             {position > 0 && <> · #{position} on the leaderboard</>} · joined {user.createdAt.toLocaleDateString()}
           </p>
           {next && (

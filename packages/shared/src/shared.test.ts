@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { glicko2Update, tierOf, tierIndex, decideBetweenAccepted, TIER_LETTERS, inflateRd, effectiveRd, RATING_PERIOD_MS } from "./index";
+import { glicko2Update, tierOf, tierIndex, decideBetweenAccepted, TIER_LETTERS, inflateRd, effectiveRd, RATING_PERIOD_MS, tierRange } from "./index";
 
 test("tiers: Z to A boundaries", () => {
   assert.equal(TIER_LETTERS.length, 26);
@@ -59,4 +59,15 @@ test("glicko2: RD grows with inactivity, capped at 350", () => {
   const now = Date.now();
   assert.equal(effectiveRd({ rd: 80, volatility: 0.06, lastRatedAt: null }, now), 80);
   assert.ok(effectiveRd({ rd: 80, volatility: 0.06, lastRatedAt: new Date(now - 7 * RATING_PERIOD_MS) }, now) > 80);
+});
+
+test("tiers: ranges tile the ladder and agree with tierIndex", () => {
+  assert.deepEqual(tierRange(0), { min: null, max: 800 });
+  assert.deepEqual(tierRange(TIER_LETTERS.length - 1), { min: 2600, max: null });
+  for (let i = 1; i < TIER_LETTERS.length - 1; i++) {
+    const { min, max } = tierRange(i);
+    assert.equal(min, tierRange(i - 1).max);
+    assert.equal(tierIndex(min! + 0, 0), i);
+    assert.equal(tierIndex(max! - 0.01, 0), i);
+  }
 });

@@ -15,7 +15,10 @@ export default async function LeaderboardPage() {
     <main className="mx-auto max-w-4xl px-4 py-12">
       <h1 className="text-3xl font-semibold">Leaderboard</h1>
       <p className="mt-1 text-sm text-muted">
-        Ranked by conservative rating (rating − 2·RD). Playing tightens your RD; time away loosens it.
+        Ranked by conservative rating (rating − 2·RD). Playing tightens your RD; time away loosens it.{" "}
+        <Link href="/ranks" className="text-accent hover:underline">
+          How ranks work
+        </Link>
       </p>
       {rows.length === 0 ? (
         <p className="mt-8 rounded-xl border border-line bg-surface p-6 text-sm text-muted">
