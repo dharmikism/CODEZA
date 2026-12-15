@@ -88,6 +88,8 @@ export interface MatchStateDTO {
 }
 
 export interface SampleRunDTO {
+  /** true when run on the player's own input instead of the examples. */
+  custom: boolean;
   compileError: string | null;
   tests: {
     index: number;
@@ -126,7 +128,8 @@ export interface ClientToServerEvents {
   "match:leave": (matchId: string) => void;
   "match:activity": (p: { matchId: string; typing: boolean }) => void;
   "match:draft": (p: { matchId: string; code: string }) => void;
-  "match:run": (p: { matchId: string; code: string }, ack: Ack<SampleRunDTO>) => void;
+  /** Runs the examples, or only `input` when given (custom input). */
+  "match:run": (p: { matchId: string; code: string; input?: string }, ack: Ack<SampleRunDTO>) => void;
   "match:submit": (p: { matchId: string; code: string }, ack: Ack<SubmissionDTO>) => void;
   "match:forfeit": (matchId: string, ack: Ack<null>) => void;
   "anticheat:events": (p: { matchId: string; events: AntiCheatEventDTO[] }) => void;

@@ -125,7 +125,7 @@ io.on("connection", (socket: ClientSocket) => {
     if (p && typeof p.matchId === "string") matches.draft(user.id, p.matchId, p.code);
   });
 
-  socket.on("match:run", (p, ack) => handle(ack, () => matches.runSamples(user.id, String(p?.matchId), p?.code)));
+  socket.on("match:run", (p, ack) => handle(ack, () => matches.runSamples(user.id, String(p?.matchId), p?.code, p?.input)));
 
   socket.on("match:submit", (p, ack) => handle(ack, () => matches.submit(user.id, String(p?.matchId), p?.code)));
 

@@ -343,10 +343,12 @@ export class MatchManager {
     return code;
   }
 
-  async runSamples(userId: string, matchId: string, rawCode: unknown): Promise<SampleRunDTO> {
+  async runSamples(userId: string, matchId: string, rawCode: unknown, customInput?: unknown): Promise<SampleRunDTO> {
     const { m, p } = this.playerIn(matchId, userId);
     this.requireActive(m);
     const code = this.checkCode(rawCode);
+    const custom = typeof customInput === "string";
+    if (custom && customInput.length > MAX_CODE) throw new UserError("Input is too long (64 KB max)");
     const now = Date.now();
     if (now - p.lastRunAt < RUN_COOLDOWN_MS) throw new UserError("Slow down a little");
     if (p.running > 0) throw new UserError("Your previous run is still going");
@@ -354,7 +356,9 @@ export class MatchManager {
     p.running++;
     this.setActivity(m, p, "running");
     try {
-      const samples = m.problem.tests.filter((t) => t.isSample);
+      const samples = custom
+        ? [{ id: "custom", input: customInput as string, expected: "" }]
+        : m.problem.tests.filter((t) => t.isSample);
       const res = await this.executor.run({
         language: "python",
         code,
@@ -367,14 +371,17 @@ export class MatchManager {
       if (res.internalError) throw new UserError("The judge is unavailable. Is Docker running?");
       const byId = new Map(res.tests.map((t) => [t.id, t]));
       return {
+        custom,
         compileError: res.compileError,
         tests: res.compileError
           ? []
           : samples.map((s, i) => {
               const r = byId.get(s.id);
+              // Custom input has no expected output: a clean exit counts as success.
+              const verdict = r ? (custom && r.verdict === "WRONG_ANSWER" ? "ACCEPTED" : r.verdict) : "INTERNAL_ERROR";
               return {
                 index: i + 1,
-                verdict: r?.verdict ?? "INTERNAL_ERROR",
+                verdict,
                 input: s.input,
                 expected: s.expected,
                 stdout: r?.stdout ?? "",

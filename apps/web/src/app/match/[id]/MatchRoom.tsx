@@ -42,8 +42,10 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   const [initialCode, setInitialCode] = useState<string | null>(null);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const [run, setRun] = useState<SampleRunDTO | null>(null);
-  const [panel, setPanel] = useState<"run" | "subs">("run");
-  const [busy, setBusy] = useState<"run" | "submit" | null>(null);
+  const [panel, setPanel] = useState<Panel>("run");
+  const [customInput, setCustomInput] = useState<string | null>(null);
+  const [customRun, setCustomRun] = useState<SampleRunDTO | null>(null);
+  const [busy, setBusy] = useState<Busy>(null);
   const [toast, setToast] = useState<{ text: string; tone: "bad" | "info" } | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -147,6 +149,20 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       setBusy(null);
     }
   }, [socket, live, busy, matchId, notify]);
+
+  const runCustom = useCallback(async () => {
+    if (!socket || !live || busy || !state) return;
+    setBusy("custom");
+    setPanel("custom");
+    const input = customInput ?? state.problem.samples[0]?.input ?? "";
+    try {
+      setCustomRun(await call<SampleRunDTO>((ack) => socket.emit("match:run", { matchId, code: codeRef.current, input }, ack), 60_000));
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }, [socket, live, busy, state, customInput, matchId, notify]);
 
   const submit = useCallback(async () => {
     if (!socket || !live || busy) return;
@@ -299,7 +315,18 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
               }}
             />
           </div>
-          <OutputPanel panel={panel} setPanel={setPanel} run={run} subs={subs} busy={busy} />
+          <OutputPanel
+            panel={panel}
+            setPanel={setPanel}
+            run={run}
+            subs={subs}
+            busy={busy}
+            live={!!live}
+            customInput={customInput ?? state.problem.samples[0]?.input ?? ""}
+            setCustomInput={setCustomInput}
+            customRun={customRun}
+            onRunCustom={runCustom}
+          />
         </section>
       </div>
       {toast && (
@@ -469,16 +496,24 @@ const VERDICT_TONE: Record<Verdict, string> = {
   INTERNAL_ERROR: "text-muted",
 };
 
+type Panel = "run" | "custom" | "subs";
+type Busy = "run" | "custom" | "submit" | null;
+
 function OutputPanel(props: {
-  panel: "run" | "subs";
-  setPanel: (p: "run" | "subs") => void;
+  panel: Panel;
+  setPanel: (p: Panel) => void;
   run: SampleRunDTO | null;
   subs: SubmissionDTO[];
-  busy: "run" | "submit" | null;
+  busy: Busy;
+  live: boolean;
+  customInput: string;
+  setCustomInput: (s: string) => void;
+  customRun: SampleRunDTO | null;
+  onRunCustom: () => void;
 }) {
   const { panel, setPanel, run, subs } = props;
   const sorted = useMemo(() => [...subs].sort((a, b) => b.submittedAt - a.submittedAt), [subs]);
-  const tab = (id: "run" | "subs", label: string) => (
+  const tab = (id: Panel, label: string) => (
     <button
       onClick={() => setPanel(id)}
       className={`border-b-2 px-3 py-2 text-sm ${panel === id ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}
@@ -490,10 +525,13 @@ function OutputPanel(props: {
     <div className="flex h-60 shrink-0 flex-col border-t border-line bg-surface">
       <div className="flex border-b border-line px-2">
         {tab("run", "Sample run")}
+        {tab("custom", "Custom input")}
         {tab("subs", `Submissions${subs.length ? ` (${subs.length})` : ""}`)}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {panel === "run" ? (
+        {panel === "custom" ? (
+          <CustomRun {...props} />
+        ) : panel === "run" ? (
           props.busy === "run" ? (
             <p className="text-sm text-muted">Running your code on the examples…</p>
           ) : !run ? (
@@ -548,6 +586,59 @@ function OutputPanel(props: {
             </tbody>
           </table>
         )}
+      </div>
+    </div>
+  );
+}
+
+function CustomRun(props: {
+  busy: Busy;
+  live: boolean;
+  customInput: string;
+  setCustomInput: (s: string) => void;
+  customRun: SampleRunDTO | null;
+  onRunCustom: () => void;
+}) {
+  const r = props.customRun;
+  const t = r?.tests[0];
+  return (
+    <div className="grid h-full grid-cols-2 gap-3">
+      <div className="flex min-h-0 flex-col">
+        <textarea
+          value={props.customInput}
+          onChange={(e) => props.setCustomInput(e.target.value)}
+          spellCheck={false}
+          placeholder="stdin for your program"
+          className="min-h-0 flex-1 resize-none rounded-lg border border-line bg-bg p-2 font-mono text-[13px] outline-none focus:border-accent"
+        />
+        <button
+          onClick={props.onRunCustom}
+          disabled={!props.live || !!props.busy}
+          className="mt-2 self-start rounded-md border border-line px-3 py-1.5 text-sm hover:bg-surface-2 disabled:opacity-40"
+        >
+          {props.busy === "custom" ? "Running…" : "Run with this input"}
+        </button>
+      </div>
+      <div className="min-h-0 overflow-y-auto">
+        {props.busy === "custom" ? (
+          <p className="text-sm text-muted">Running…</p>
+        ) : !r ? (
+          <p className="text-sm text-faint">Try your code on any input. Nothing is checked or recorded.</p>
+        ) : r.compileError ? (
+          <pre className="font-mono text-sm whitespace-pre-wrap text-bad">{r.compileError}</pre>
+        ) : t ? (
+          <>
+            <p className="mb-1.5 text-sm">
+              <span className={VERDICT_TONE[t.verdict]}>{t.verdict === "ACCEPTED" ? "Finished" : VERDICT_LABEL[t.verdict]}</span>
+              <span className="ml-2 font-mono text-xs text-faint">{t.cpuMs} ms</span>
+              {t.message && <span className="ml-2 font-mono text-xs text-bad">{t.message}</span>}
+            </p>
+            <IOBlock label="Output" text={t.stdout} />
+            {t.stderr && (
+              <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-[#1d1214] p-2 font-mono text-xs whitespace-pre-wrap text-bad/90">{t.stderr}</pre>
+            )}
+          </>
+        ) : null}
       </div>
     </div>
   );

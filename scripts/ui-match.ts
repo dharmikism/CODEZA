@@ -116,6 +116,17 @@ async function main() {
     ok("A's sample run passes");
     await shot(a, "a-sample-run");
 
+    // Custom input: prefilled with example 1, so the output must match example 1's answer.
+    const sample1 = await prisma.testCase.findFirstOrThrow({ where: { problemId: mp.problemId, isSample: true }, orderBy: { ordinal: "asc" } });
+    await a.waitForTimeout(2200); // run cooldown
+    await a.click('button:has-text("Custom input")');
+    await a.click('button:has-text("Run with this input")');
+    await a.waitForSelector("text=Finished", { timeout: 60_000 });
+    const out = await a.locator("pre").filter({ hasText: sample1.expected.trim().split("\n")[0] }).count();
+    if (out === 0) throw new Error("custom input output does not match example 1");
+    ok("custom input run shows the program's output");
+    await shot(a, "a-custom-input");
+
     // A simulates a tab switch (logged) and submits.
     // Passed as a string: tsx would otherwise inject helpers the browser does not have.
     await a.evaluate(`

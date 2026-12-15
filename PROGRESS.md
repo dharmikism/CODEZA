@@ -54,3 +54,4 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [ ] GitHub Actions CI: typecheck, unit tests, sandbox self-test
 - [x] Fixed: after signup in production builds, users were sent back to /login (a logged-out prefetch of /play was cached). Login, signup and logout now use a full page load.
 - [x] Fixed: the Monaco editor is now uncontrolled, so React re-renders can never rewrite a player's code (this also stopped spurious "large insert" anti-cheat events)
+- [x] Custom input runs: a third tab in the output panel runs your code on any stdin (not recorded)
