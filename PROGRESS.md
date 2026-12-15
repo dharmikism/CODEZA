@@ -63,3 +63,6 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] Realtime server checks Docker and the sandbox image at startup and prints the fix
 - [x] Load test (`npm run load -- N`): 8 concurrent matches / 16 players pair correctly and all resolve
 - [x] Glicko-2 inactivity: RD grows by one rating period per day since the last rated match (affects rank letter, leaderboard order and matchmaking)
+- [x] /ranks page: the Z-to-A ladder with rating ranges, player counts and your position, plus the match and rating rules in plain words
+- [x] Nav fits phone screens (no horizontal scroll from 320 px)
+- [x] Accessibility in the match room: a screen-reader live region announces verdicts, opponent submissions, connection changes and time checkpoints; the result overlay is a real dialog (focus, Tab trap, Escape). Covered by the browser e2e.

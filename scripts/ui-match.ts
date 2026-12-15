@@ -103,6 +103,12 @@ async function main() {
     await shot(b, "b-wrong-answer");
     await a.waitForSelector("text=last: wrong answer", { timeout: 15_000 });
     ok("A sees B's wrong answer live");
+    const spoken = (pg: typeof a) => pg.locator('[role="status"][aria-live="polite"]').innerText();
+    const aSaid = await spoken(a);
+    const bSaid = await spoken(b);
+    if (!aSaid.includes("Your opponent submitted") || !aSaid.includes("Opponent's submission: Wrong answer")) throw new Error(`A's live region: ${aSaid}`);
+    if (!bSaid.includes("Your submission: Wrong answer")) throw new Error(`B's live region: ${bSaid}`);
+    ok("screen-reader live region announces both submissions");
 
     // A types something to trigger "typing" for B, then runs samples with the reference.
     await a.click(".monaco-editor");
@@ -142,6 +148,11 @@ async function main() {
     await a.waitForSelector("text=Victory", { timeout: 60_000 });
     await b.waitForSelector("text=Defeat", { timeout: 15_000 });
     ok("A sees Victory, B sees Defeat");
+    await b.getByRole("dialog", { name: "Defeat" }).waitFor();
+    if (!(await b.evaluate(`!!document.activeElement?.closest('[role="dialog"]')`))) throw new Error("focus is not in the result dialog");
+    await b.keyboard.press("Escape");
+    await b.getByRole("dialog").waitFor({ state: "detached", timeout: 5_000 });
+    ok("result dialog takes focus and closes with Escape");
     await shot(a, "a-victory");
     await shot(b, "b-defeat");
 

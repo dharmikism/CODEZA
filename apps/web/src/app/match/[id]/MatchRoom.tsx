@@ -8,6 +8,7 @@ import type { OnMount } from "@monaco-editor/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
+  FINAL_VERDICTS,
   VERDICT_LABEL,
   type MatchResultDTO,
   type MatchStateDTO,
@@ -58,10 +59,19 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   const live = state?.status === "ACTIVE" && !result;
   const antiCheat = useAntiCheat(socket, matchId, !!live);
 
+  // Screen-reader announcements: an always-present polite live region; new lines are read as they are added.
+  const [announcements, setAnnouncements] = useState<{ id: number; text: string }[]>([]);
+  const announceId = useRef(0);
+  const announce = useCallback((text: string) => {
+    const id = ++announceId.current;
+    setAnnouncements((xs) => [...xs.slice(-2), { id, text }]);
+  }, []);
+
   const notify = useCallback((text: string, tone: "bad" | "info" = "bad") => {
+    announce(text);
     setToast({ text, tone });
     setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 4000);
-  }, []);
+  }, [announce]);
 
   // Connect, join (and re-join after every reconnect), subscribe to match events.
   useEffect(() => {
@@ -89,6 +99,9 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     const onSubmission = (sub: SubmissionDTO) => {
       setSubs((xs) => (xs.some((x) => x.id === sub.id) ? xs.map((x) => (x.id === sub.id ? sub : x)) : [...xs, sub]));
       setPanel("subs");
+      if (FINAL_VERDICTS.includes(sub.verdict)) {
+        announce(`Your submission: ${VERDICT_LABEL[sub.verdict]}, ${sub.passed} of ${sub.total} tests passed.`);
+      }
     };
     const onEnd = (r: MatchResultDTO) => {
       setResult(r);
@@ -113,7 +126,23 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       s.off("match:end", onEnd);
       s.off("match:notice", onNotice);
     };
-  }, [matchId, notify, router]);
+  }, [matchId, notify, announce, router]);
+
+  // Announce what the opponent does (not typing activity: too chatty).
+  const prevOpp = useRef<OpponentStatusDTO | null>(null);
+  useEffect(() => {
+    const prev = prevOpp.current;
+    prevOpp.current = opp;
+    if (!prev || !opp || result) return;
+    if (!prev.joined && opp.joined) announce("Your opponent joined the match.");
+    else if (prev.joined && prev.connected && !opp.connected) announce("Your opponent disconnected.");
+    else if (prev.joined && !prev.connected && opp.connected) announce("Your opponent reconnected.");
+    if (opp.submissions > prev.submissions) announce("Your opponent submitted.");
+    if (opp.solved && !prev.solved) announce("Your opponent passed every hidden test.");
+    else if (opp.lastVerdict && opp.lastVerdict !== prev.lastVerdict && FINAL_VERDICTS.includes(opp.lastVerdict)) {
+      announce(`Opponent's submission: ${VERDICT_LABEL[opp.lastVerdict]}.`);
+    }
+  }, [opp, result, announce]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 250);
@@ -236,6 +265,18 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     document.title = title;
   }, [title]);
 
+  // Spoken time checkpoints.
+  const prevSecs = useRef<number | null>(null);
+  useEffect(() => {
+    if (!live) return;
+    const prev = prevSecs.current;
+    prevSecs.current = secsLeft;
+    if (prev === null) return;
+    for (const [at, text] of [[300, "5 minutes left."], [60, "1 minute left."], [10, "10 seconds left."]] as const) {
+      if (prev > at && secsLeft <= at) announce(text);
+    }
+  }, [secsLeft, live, announce]);
+
 
   if (loadError && !state) {
     return (
@@ -350,6 +391,11 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
             sampleCount={state.problem.samples.length}
           />
         </section>
+      </div>
+      <div role="status" aria-live="polite" className="sr-only">
+        {announcements.map((a) => (
+          <p key={a.id}>{a.text}</p>
+        ))}
       </div>
       {toast && (
         <div

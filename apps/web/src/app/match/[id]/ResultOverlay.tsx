@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import type { MatchResultDTO } from "@codeza/shared";
 import { TierBadge } from "@/components/TierBadge";
 
@@ -28,13 +29,61 @@ export function ResultOverlay({
   const me = result.players.find((p) => p.userId === userId) ?? result.players[0];
   const headline =
     result.endReason === "ABORTED" ? "Aborted" : me.result === "WIN" ? "Victory" : me.result === "LOSS" ? "Defeat" : "Draw";
+  const dialog = useRef<HTMLDivElement>(null);
+  // The parent re-renders every clock tick with a new onClose; read it through a ref so the effect runs once.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  // Modal behaviour: focus moves into the dialog, Tab stays inside, Escape closes, focus returns on close.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    dialog.current?.querySelector<HTMLElement>("a, button")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (e.key !== "Tab" || !dialog.current) return;
+      const items = [...dialog.current.querySelectorAll<HTMLElement>("a, button")];
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      } else if (!dialog.current.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      before?.focus?.();
+    };
+  }, []);
+
   const tone = me.result === "WIN" && result.endReason !== "ABORTED" ? "text-accent" : me.result === "LOSS" ? "text-bad" : "text-ink";
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-7 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <p className={`text-center text-4xl font-semibold tracking-tight ${tone}`}>{headline}</p>
-        <p className="mt-2 text-center text-sm text-muted">{REASON[result.endReason]}</p>
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="result-headline"
+        aria-describedby="result-reason"
+        className="w-full max-w-lg rounded-2xl border border-line bg-surface p-7 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p id="result-headline" className={`text-center text-4xl font-semibold tracking-tight ${tone}`}>{headline}</p>
+        <p id="result-reason" className="mt-2 text-center text-sm text-muted">
+          {REASON[result.endReason]}
+        </p>
 
         <div className="mt-6 space-y-2">
           {result.players.map((p) => {
