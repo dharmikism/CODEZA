@@ -1,39 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { prisma, type AntiCheatEvent } from "@codeza/db";
+import { prisma } from "@codeza/db";
 import { VERDICT_LABEL, tierOf, type Verdict } from "@codeza/shared";
 import { TierBadge } from "@/components/TierBadge";
 import { getSession } from "@/lib/auth";
+import { integrity } from "@/lib/integrity";
 import { END_REASON_SHORT, duration } from "@/components/format";
 
 export const dynamic = "force-dynamic";
-
-/** Summarises the anti-cheat log for one player. */
-function integrity(events: AntiCheatEvent[], matchEnd: number) {
-  let pastes = 0;
-  let pastedChars = 0;
-  let largeInserts = 0;
-  let tabSwitches = 0;
-  let hiddenMs = 0;
-  let hiddenSince: number | null = null;
-  for (const e of [...events].sort((a, b) => a.clientAt.getTime() - b.clientAt.getTime())) {
-    const data = (e.data ?? {}) as { chars?: number };
-    if (e.type === "PASTE") {
-      pastes++;
-      pastedChars += Number(data.chars ?? 0);
-    } else if (e.type === "LARGE_INSERT") largeInserts++;
-    else if (e.type === "TAB_HIDDEN") {
-      tabSwitches++;
-      hiddenSince = e.clientAt.getTime();
-    } else if (e.type === "TAB_VISIBLE" && hiddenSince !== null) {
-      hiddenMs += e.clientAt.getTime() - hiddenSince;
-      hiddenSince = null;
-    }
-  }
-  if (hiddenSince !== null) hiddenMs += Math.max(0, matchEnd - hiddenSince);
-  const flagged = pastedChars > 200 || largeInserts > 0 || hiddenMs > 60_000 || tabSwitches > 5;
-  return { pastes, pastedChars, largeInserts, tabSwitches, hiddenMs, flagged };
-}
 
 export default async function MatchSummaryPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

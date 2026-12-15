@@ -150,6 +150,7 @@ Each player writes a problem (statement, tests, reference solution) for the oppo
 | `RECONNECT_GRACE_SEC` | `30` | disconnect → loss after this |
 | `TRUST_PROXY` | `false` | use `X-Forwarded-For` for rate limits (only behind a proxy) |
 | `COOKIE_SECURE` | `false` | `true` when served over HTTPS |
+| `ADMIN_USERNAMES` | empty | comma-separated usernames who can open `/admin/integrity` (anti-cheat review queue) |
 
 ## Known limitations (MVP)
 

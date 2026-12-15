@@ -49,3 +49,41 @@ test("clientIp ignores X-Forwarded-For unless TRUST_PROXY=true, then takes the r
     else process.env.TRUST_PROXY = before;
   }
 });
+
+test("isAdmin matches listed usernames only, case-insensitively", async () => {
+  const { isAdmin } = await import("./admin");
+  assert.equal(isAdmin("Alice", " alice , bob"), true);
+  assert.equal(isAdmin("bob", "alice,bob"), true);
+  assert.equal(isAdmin("carol", "alice,bob"), false);
+  assert.equal(isAdmin("alice", ""), false);
+  assert.equal(isAdmin("alice", undefined), false);
+  assert.equal(isAdmin("", "alice,,"), false);
+  assert.equal(isAdmin(null, "alice"), false);
+});
+
+test("integrity: counts pastes, inserts, tab switches and time away", async () => {
+  const { integrity } = await import("./integrity");
+  const t0 = Date.UTC(2026, 0, 1);
+  const at = (s: number) => new Date(t0 + s * 1000);
+  const clean = integrity([{ type: "PASTE", data: { chars: 30 }, clientAt: at(5) }], t0 + 600_000);
+  assert.equal(clean.flagged, false);
+  assert.equal(clean.pastedChars, 30);
+
+  const s = integrity(
+    [
+      { type: "TAB_HIDDEN", data: null, clientAt: at(10) },
+      { type: "TAB_VISIBLE", data: null, clientAt: at(40) },
+      { type: "PASTE", data: { chars: 250 }, clientAt: at(41) },
+      { type: "TAB_HIDDEN", data: null, clientAt: at(100) },
+      { type: "TAB_HIDDEN", data: null, clientAt: at(110) }, // duplicate hide: time counts from the first
+      { type: "TAB_VISIBLE", data: null, clientAt: at(130) },
+      { type: "TAB_HIDDEN", data: null, clientAt: at(590) }, // still hidden when the match ends at 600 s
+    ],
+    t0 + 600_000,
+  );
+  assert.equal(s.pastes, 1);
+  assert.equal(s.pastedChars, 250);
+  assert.equal(s.tabSwitches, 4);
+  assert.equal(s.hiddenMs, (30 + 30 + 10) * 1000);
+  assert.equal(s.flagged, true); // pasted more than 200 characters
+});

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { effectiveRd, tierOf } from "@codeza/shared";
 import { getCurrentUser } from "@/lib/auth";
+import { isAdmin } from "@/lib/admin";
 import { TierBadge } from "./TierBadge";
 import { LogoutButton } from "./LogoutButton";
 
@@ -23,6 +24,11 @@ export async function Nav() {
           <Link href="/ranks" className="hidden rounded-md px-3 py-1.5 hover:bg-surface-2 hover:text-ink sm:inline-block">
             Ranks
           </Link>
+          {isAdmin(user?.username) && (
+            <Link href="/admin/integrity" className="hidden rounded-md px-3 py-1.5 text-warn hover:bg-surface-2 sm:inline-block">
+              Integrity
+            </Link>
+          )}
         </nav>
         <div className="ml-auto flex items-center gap-1 text-sm sm:gap-3">
           {user ? (

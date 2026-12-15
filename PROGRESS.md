@@ -69,3 +69,4 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] After a match, the room header shows both players' new letter and rating change
 - [x] Problem statements use 10⁹ instead of 10^9
 - [x] Unit tests for the web app's redirect guard and rate limiter
+- [x] /admin/integrity: anti-cheat review queue across matches (flagged players, most suspicious first), for usernames in ADMIN_USERNAMES; 404 for everyone else
