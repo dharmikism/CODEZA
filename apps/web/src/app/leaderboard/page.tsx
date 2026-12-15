@@ -1,35 +1,21 @@
 import Link from "next/link";
-import { prisma } from "@codeza/db";
 import { tierOf } from "@codeza/shared";
 import { TierBadge } from "@/components/TierBadge";
 import { getSession } from "@/lib/auth";
+import { rankedPlayers } from "@/lib/ranking";
 
 export const dynamic = "force-dynamic";
 
-interface Row {
-  id: string;
-  username: string;
-  rating: number;
-  rd: number;
-  wins: number;
-  losses: number;
-  draws: number;
-}
-
 export default async function LeaderboardPage() {
   const session = await getSession();
-  // Ranked by the conservative rating (rating − 2·RD), the same number that sets the tier.
-  const rows = await prisma.$queryRaw<Row[]>`
-    SELECT id, username, rating, rd, wins, losses, draws FROM "User"
-    WHERE (wins + losses + draws) > 0
-    ORDER BY (rating - 2 * rd) DESC, rating DESC
-    LIMIT 100`;
+  // Ranked by conservative rating (rating − 2·RD, RD grown by inactivity): the number that sets the tier.
+  const rows = (await rankedPlayers()).slice(0, 100);
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-12">
       <h1 className="text-3xl font-semibold">Leaderboard</h1>
       <p className="mt-1 text-sm text-muted">
-        Ranked by conservative rating (rating − 2·RD). Play more to tighten your RD and climb.
+        Ranked by conservative rating (rating − 2·RD). Playing tightens your RD; time away loosens it.
       </p>
       {rows.length === 0 ? (
         <p className="mt-8 rounded-xl border border-line bg-surface p-6 text-sm text-muted">

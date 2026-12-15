@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { conservativeRating, tierOf, tierProgress, TIER_LETTERS } from "@codeza/shared";
+import { conservativeRating, effectiveRd, tierOf, tierProgress, TIER_LETTERS } from "@codeza/shared";
 import { getCurrentUser } from "@/lib/auth";
 import { TierBadge } from "@/components/TierBadge";
 import { PlayClient } from "./PlayClient";
@@ -9,9 +9,10 @@ export const dynamic = "force-dynamic";
 export default async function PlayPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/play");
-  const tier = tierOf(user.rating, user.rd);
+  const rd = effectiveRd(user);
+  const tier = tierOf(user.rating, rd);
   const next = TIER_LETTERS[TIER_LETTERS.indexOf(tier) + 1];
-  const progress = tierProgress(user.rating, user.rd);
+  const progress = tierProgress(user.rating, rd);
   return (
     <main className="mx-auto grid max-w-5xl gap-6 px-4 py-12 md:grid-cols-[1fr_300px]">
       <PlayClient />
@@ -28,7 +29,7 @@ export default async function PlayPage() {
             <dt className="text-muted">Rating</dt>
             <dd className="font-mono text-lg">
               {Math.round(user.rating)}
-              <span className="text-xs text-faint"> ±{Math.round(user.rd * 2)}</span>
+              <span className="text-xs text-faint"> ±{Math.round(rd * 2)}</span>
             </dd>
           </div>
           <div className="rounded-lg bg-surface-2 p-3">
@@ -42,7 +43,7 @@ export default async function PlayPage() {
           <div className="mt-5">
             <div className="mb-1.5 flex justify-between text-xs text-muted">
               <span>Progress to {next}</span>
-              <span className="font-mono">{Math.round(conservativeRating(user.rating, user.rd))}</span>
+              <span className="font-mono">{Math.round(conservativeRating(user.rating, rd))}</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
               <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(3, progress * 100)}%` }} />

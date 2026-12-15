@@ -71,6 +71,25 @@ export function glicko2Update(player: GlickoPlayer, opponent: GlickoPlayer, scor
   };
 }
 
+/** Length of one Glicko-2 rating period for inactivity purposes. */
+export const RATING_PERIOD_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Glicko-2 step 6 for periods without games: uncertainty grows while a player is inactive,
+ * phi' = sqrt(phi² + periods·sigma²), capped at the starting RD.
+ */
+export function inflateRd(rd: number, volatility: number, periods: number): number {
+  if (periods <= 0) return rd;
+  const phi = rd / SCALE;
+  return Math.min(MAX_RD, Math.sqrt(phi * phi + periods * volatility * volatility) * SCALE);
+}
+
+/** RD as of `now`, given when the player was last rated. */
+export function effectiveRd(p: { rd: number; volatility: number; lastRatedAt: Date | null }, now = Date.now()): number {
+  if (!p.lastRatedAt) return p.rd;
+  return inflateRd(p.rd, p.volatility, (now - p.lastRatedAt.getTime()) / RATING_PERIOD_MS);
+}
+
 /** Probability that `a` beats `b`. */
 export function winProbability(a: GlickoPlayer, b: GlickoPlayer): number {
   const phi = Math.sqrt(a.rd * a.rd + b.rd * b.rd) / SCALE;

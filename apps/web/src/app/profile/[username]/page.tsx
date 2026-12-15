@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@codeza/db";
-import { TIER_LETTERS, conservativeRating, tierOf, tierProgress } from "@codeza/shared";
+import { TIER_LETTERS, effectiveRd, tierOf, tierProgress } from "@codeza/shared";
+import { rankedPlayers } from "@/lib/ranking";
 import { TierBadge } from "@/components/TierBadge";
 import { END_REASON_SHORT, timeAgo } from "@/components/format";
 import { RatingChart, type RatingPoint } from "@/components/RatingChart";
@@ -47,12 +48,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
       ]
     : [];
 
-  const tier = tierOf(user.rating, user.rd);
+  const rd = effectiveRd(user);
+  const tier = tierOf(user.rating, rd);
   const next = TIER_LETTERS[TIER_LETTERS.indexOf(tier) + 1];
   const played = user.wins + user.losses + user.draws;
-  const rank = await prisma.$queryRaw<{ rank: bigint }[]>`
-    SELECT COUNT(*) + 1 AS rank FROM "User"
-    WHERE (wins + losses + draws) > 0 AND (rating - 2 * rd) > ${conservativeRating(user.rating, user.rd)}`;
+  const position = (await rankedPlayers()).findIndex((p) => p.id === user.id) + 1;
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-12">
@@ -62,7 +62,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
           <h1 className="truncate text-3xl font-semibold">{user.username}</h1>
           <p className="mt-1 text-sm text-muted">
             Tier {tier}
-            {played > 0 && <> · #{String(rank[0]?.rank ?? "?")} on the leaderboard</>} · joined {user.createdAt.toLocaleDateString()}
+            {position > 0 && <> · #{position} on the leaderboard</>} · joined {user.createdAt.toLocaleDateString()}
           </p>
           {next && (
             <div className="mt-4 max-w-sm">
@@ -71,13 +71,13 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                 <span>{next}</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-                <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(3, tierProgress(user.rating, user.rd) * 100)}%` }} />
+                <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(3, tierProgress(user.rating, rd) * 100)}%` }} />
               </div>
             </div>
           )}
         </div>
         <dl className="grid grid-cols-3 gap-3 text-center">
-          <Stat label="Rating" value={`${Math.round(user.rating)}`} sub={`±${Math.round(user.rd * 2)}`} />
+          <Stat label="Rating" value={`${Math.round(user.rating)}`} sub={`±${Math.round(rd * 2)}`} />
           <Stat label="Played" value={String(played)} sub={played ? `${Math.round((user.wins / played) * 100)}% wins` : "—"} />
           <Stat
             label="W-L-D"

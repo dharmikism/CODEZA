@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { tierOf } from "@codeza/shared";
+import { effectiveRd, tierOf } from "@codeza/shared";
 import { getCurrentUser } from "@/lib/auth";
 import { TierBadge } from "./TierBadge";
 import { LogoutButton } from "./LogoutButton";
@@ -25,7 +25,7 @@ export async function Nav() {
           {user ? (
             <>
               <Link href={`/profile/${user.username}`} className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-surface-2">
-                <TierBadge tier={tierOf(user.rating, user.rd)} size="sm" />
+                <TierBadge tier={tierOf(user.rating, effectiveRd(user))} size="sm" />
                 <span className="font-medium">{user.username}</span>
                 <span className="font-mono text-xs text-muted">{Math.round(user.rating)}</span>
               </Link>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { glicko2Update, tierOf, tierIndex, decideBetweenAccepted, TIER_LETTERS } from "./index";
+import { glicko2Update, tierOf, tierIndex, decideBetweenAccepted, TIER_LETTERS, inflateRd, effectiveRd, RATING_PERIOD_MS } from "./index";
 
 test("tiers: Z to A boundaries", () => {
   assert.equal(TIER_LETTERS.length, 26);
@@ -49,4 +49,14 @@ test("winner: same runtime inside window falls back to submit order", () => {
     { userId: "b", submittedAt: 10_000, largeRuntimeMs: 102 },
   );
   assert.deepEqual(d, { winnerId: "b", reason: "SOLVED" });
+});
+
+test("glicko2: RD grows with inactivity, capped at 350", () => {
+  assert.equal(inflateRd(50, 0.06, 0), 50);
+  const month = inflateRd(50, 0.06, 30);
+  assert.ok(month > 70 && month < 80, String(month));
+  assert.equal(inflateRd(300, 0.06, 10_000), 350);
+  const now = Date.now();
+  assert.equal(effectiveRd({ rd: 80, volatility: 0.06, lastRatedAt: null }, now), 80);
+  assert.ok(effectiveRd({ rd: 80, volatility: 0.06, lastRatedAt: new Date(now - 7 * RATING_PERIOD_MS) }, now) > 80);
 });

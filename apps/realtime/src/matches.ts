@@ -572,6 +572,7 @@ export class MatchManager {
               rating: a.rating,
               rd: a.rd,
               volatility: a.volatility,
+              lastRatedAt: new Date(),
               ...(r === "WIN" ? { wins: { increment: 1 } } : r === "LOSS" ? { losses: { increment: 1 } } : { draws: { increment: 1 } }),
             },
           });

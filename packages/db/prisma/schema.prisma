@@ -20,6 +20,8 @@ model User {
   rating       Float    @default(1500)
   rd           Float    @default(350)
   volatility   Float    @default(0.06)
+  /// When rating/rd were last updated by a match. RD grows with time since then (Glicko-2 inactivity).
+  lastRatedAt  DateTime?
   wins         Int      @default(0)
   losses       Int      @default(0)
   draws        Int      @default(0)

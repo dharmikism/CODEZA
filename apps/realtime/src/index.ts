@@ -2,7 +2,7 @@ import { env } from "./env";
 import { createServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import { prisma } from "@codeza/db";
-import type { Ack, ClientToServerEvents, ServerToClientEvents } from "@codeza/shared";
+import { effectiveRd, type Ack, type ClientToServerEvents, type ServerToClientEvents } from "@codeza/shared";
 import { verifySocketToken, type SocketUser } from "./auth";
 import { Matchmaker } from "./matchmaking";
 import { MatchManager } from "./matches";
@@ -88,7 +88,7 @@ io.on("connection", (socket: ClientSocket) => {
         userId: u.id,
         username: u.username,
         rating: u.rating,
-        rd: u.rd,
+        rd: effectiveRd(u), // uncertainty grown by time away since the last rated match
         volatility: u.volatility,
         joinedAt: Date.now(),
       });
