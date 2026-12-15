@@ -72,6 +72,33 @@ def read_capped(stream, buf: list, cap: int, overflow: list, on_overflow=None):
     stream.close()
 
 
+def kill_strays():
+    """Kill every process in the container except this harness, then reap them.
+
+    The harness is PID 1 of its own PID namespace, so anything else is left over from the
+    submission: background children, or processes that escaped the group with setsid().
+    Left alone they would hold the output pipes open and use up the pid limit for later tests.
+    """
+    me = os.getpid()
+    for _ in range(100):
+        others = [int(p) for p in os.listdir("/proc") if p.isdigit() and int(p) != me]
+        for pid in others:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        while True:  # reap zombies re-parented to us
+            try:
+                pid, _ = os.waitpid(-1, os.WNOHANG)
+            except ChildProcessError:
+                break
+            if pid == 0:
+                break
+        if not others:
+            return
+        time.sleep(0.005)
+
+
 def run_test(test, time_limit_ms, memory_limit_mb):
     proc = subprocess.Popen(
         [sys.executable, "-I", "-B", SOLUTION],
@@ -123,6 +150,7 @@ def run_test(test, time_limit_ms, memory_limit_mb):
     wall_ms = int((time.perf_counter() - start) * 1000)
     timer.cancel()
     proc.returncode = os.waitstatus_to_exitcode(status)  # stop Popen from waiting again
+    kill_strays()
     for t in threads:
         t.join(timeout=2)
 
@@ -139,7 +167,7 @@ def run_test(test, time_limit_ms, memory_limit_mb):
     elif out_over[0]:
         result["verdict"] = "RUNTIME_ERROR"
         result["message"] = "Output limit exceeded"
-    elif "MemoryError" in stderr or mem_kb > memory_limit_mb * 1024:
+    elif mem_kb > memory_limit_mb * 1024 or (code != 0 and "MemoryError" in stderr):
         result["verdict"] = "MEMORY_LIMIT"
     elif code == -signal.SIGKILL:
         # Killed without hitting the CPU limit: most likely the container OOM killer.

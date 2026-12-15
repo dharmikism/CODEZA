@@ -45,6 +45,10 @@ export function findPairs(entries: QueueEntry[], now: number): [QueueEntry, Queu
 
 export class Matchmaker {
   private queue = new Map<string, QueueEntry>();
+  /** Users whose match is being created right now (out of the queue, not yet in a match). */
+  private pairing = new Set<string>();
+  /** Users who left while their match was being created: don't requeue them on failure. */
+  private leftWhilePairing = new Set<string>();
   private timer: NodeJS.Timeout | null = null;
 
   constructor(
@@ -64,6 +68,10 @@ export class Matchmaker {
     return this.queue.has(userId);
   }
 
+  isPairing(userId: string) {
+    return this.pairing.has(userId);
+  }
+
   get size() {
     return this.queue.size;
   }
@@ -76,6 +84,7 @@ export class Matchmaker {
 
   leave(userId: string) {
     this.queue.delete(userId);
+    if (this.pairing.has(userId)) this.leftWhilePairing.add(userId);
   }
 
   statusOf(e: QueueEntry, now: number): QueueStatusDTO {
@@ -91,13 +100,19 @@ export class Matchmaker {
       for (const [a, b] of findPairs([...this.queue.values()], now)) {
         this.queue.delete(a.userId);
         this.queue.delete(b.userId);
+        this.pairing.add(a.userId);
+        this.pairing.add(b.userId);
         try {
           await this.onPair(a, b);
         } catch (err) {
           console.error("[matchmaking] failed to create match", err);
-          // Put them back so they are not stranded.
-          this.queue.set(a.userId, a);
-          this.queue.set(b.userId, b);
+          // Put them back so they are not stranded, unless they left meanwhile.
+          for (const e of [a, b]) if (!this.leftWhilePairing.has(e.userId)) this.queue.set(e.userId, e);
+        } finally {
+          for (const e of [a, b]) {
+            this.pairing.delete(e.userId);
+            this.leftWhilePairing.delete(e.userId);
+          }
         }
       }
       for (const e of this.queue.values()) this.onStatus(e.userId, this.statusOf(e, now));

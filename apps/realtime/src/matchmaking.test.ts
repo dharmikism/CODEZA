@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findPairs, windowFor, type QueueEntry } from "./matchmaking";
+import { Matchmaker, findPairs, windowFor, type QueueEntry } from "./matchmaking";
 
 const e = (userId: string, rating: number, joinedAt = 0): QueueEntry => ({ userId, username: userId, rating, rd: 100, volatility: 0.06, joinedAt });
 
@@ -23,4 +23,29 @@ test("far ratings wait until windows widen", () => {
 test("closest candidate is chosen", () => {
   const pairs = findPairs([e("a", 1500, 0), e("b", 1590, 1), e("c", 1510, 2)], 10);
   assert.deepEqual(pairs.map(([x, y]) => [x.userId, y.userId]), [["a", "c"]]);
+});
+
+test("players being paired are not requeued, and leaving mid-pairing sticks if creation fails", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const mm = new Matchmaker(
+    async () => {
+      await gate;
+      throw new Error("db down");
+    },
+    () => {},
+  );
+  const now = Date.now();
+  mm.join({ ...e("a", 1500), joinedAt: now });
+  mm.join({ ...e("b", 1500), joinedAt: now });
+  const ticking = (mm as unknown as { tick(): Promise<void> }).tick();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(mm.isPairing("a") && mm.isPairing("b"), "both marked as pairing");
+  assert.equal(mm.has("a"), false);
+  mm.leave("a"); // a gives up while the match is being created
+  release();
+  await ticking;
+  assert.equal(mm.has("a"), false, "a left: not requeued");
+  assert.equal(mm.has("b"), true, "b requeued after the failure");
+  assert.equal(mm.isPairing("a"), false);
 });

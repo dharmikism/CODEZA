@@ -75,6 +75,7 @@ io.on("connection", (socket: ClientSocket) => {
 
   socket.on("queue:join", (ack) =>
     handle(ack, async () => {
+      if (matchmaker.isPairing(user.id)) throw new UserError("Your match is starting…");
       const current = matches.activeMatchOf(user.id);
       if (current) {
         socket.emit("match:found", { matchId: current });
@@ -105,7 +106,9 @@ io.on("connection", (socket: ClientSocket) => {
     handle(ack, async () => {
       if (typeof matchId !== "string") throw new UserError("Bad match id");
       const state = await matches.join(user.id, matchId);
-      if (!socket.data.matches.has(matchId)) {
+      // The socket may have disconnected while we were loading; attaching now would leave
+      // the player marked online forever (the disconnect handler already ran).
+      if (socket.connected && !socket.data.matches.has(matchId)) {
         socket.data.matches.add(matchId);
         matches.attach(user.id, matchId);
       }

@@ -23,6 +23,12 @@ const cases: { name: string; code: string; expect: TestVerdict | "COMPILE_ERROR"
   { name: "read-only fs", code: "open('/etc/x','w').write('1')", expect: "RUNTIME_ERROR" },
   { name: "fork bomb", code: "import os\nwhile True:\n  try: os.fork()\n  except OSError: pass", expect: "TIME_LIMIT" },
   { name: "output flood", code: "import sys\nwhile True: sys.stdout.write('x'*65536)", expect: "RUNTIME_ERROR" },
+  // Background children (even ones that escape with setsid) must not leak into later tests.
+  {
+    name: "orphan children",
+    code: "import os, time\nfor _ in range(40):\n  if os.fork() == 0:\n    os.setsid()\n    time.sleep(1000)\n    os._exit(0)\na, b = map(int, input().split())\nprint(a + b)",
+    expect: "ACCEPTED",
+  },
   // The harness keeps expected outputs in memory: the submission must not be able to read it.
   {
     name: "harness memory",

@@ -5,7 +5,10 @@ export const SESSION_COOKIE = "codeza_session";
 const SESSION_DAYS = 30;
 
 function key() {
-  return new TextEncoder().encode(process.env.JWT_SECRET ?? "dev-only-change-me-to-a-long-random-string");
+  const secret = process.env.JWT_SECRET;
+  // Never sign sessions with the public development secret in production.
+  if (!secret && process.env.NODE_ENV === "production") throw new Error("JWT_SECRET must be set in production");
+  return new TextEncoder().encode(secret ?? "dev-only-change-me-to-a-long-random-string");
 }
 
 export interface Session {

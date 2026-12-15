@@ -56,3 +56,4 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] Fixed: the Monaco editor is now uncontrolled, so React re-renders can never rewrite a player's code (this also stopped spurious "large insert" anti-cheat events)
 - [x] Custom input runs: a third tab in the output panel runs your code on any stdin (not recorded)
 - [x] Rating history chart on the profile (hover/arrow keys for each match)
+- [x] Code review pass over the realtime, judge and sandbox code: fixed 7 bugs (double matchmaking race, stray processes exhausting sandbox pids, join/disconnect race, tie-window pending race, unsaved results, semaphore overshoot, JWT secret guard) and 3 minor ones

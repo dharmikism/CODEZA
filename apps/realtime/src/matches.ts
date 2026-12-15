@@ -102,6 +102,7 @@ export class MatchManager {
   // ───────────────────────────── creation ─────────────────────────────
 
   async create(a: QueueEntry, b: QueueEntry): Promise<string> {
+    for (const p of [a, b]) if (this.userMatch.has(p.userId)) throw new Error(`${p.username} is already in a match`);
     const problem = await this.pickProblem([a, b]);
     const startedAt = Date.now();
     const endsAt = startedAt + env.matchDurationMs;
@@ -408,10 +409,22 @@ export class MatchManager {
     if (p.pending.size > 0) throw new UserError("Your previous submission is still being judged");
     p.lastSubmitAt = submittedAt;
 
+    // Count it as pending *before* the DB write, so resolve() never finalizes the match
+    // while a submission inside the tie window is still being recorded.
+    const provisional = `pending-${submittedAt}`;
+    p.pending.set(provisional, submittedAt);
     const total = m.problem.tests.length;
-    const row = await prisma.submission.create({
-      data: { matchId, userId, problemId: m.problem.id, code, submittedAt: new Date(submittedAt), total },
-    });
+    let row: { id: string };
+    try {
+      row = await prisma.submission.create({
+        data: { matchId, userId, problemId: m.problem.id, code, submittedAt: new Date(submittedAt), total },
+      });
+    } catch (err) {
+      p.pending.delete(provisional);
+      void this.resolve(m);
+      throw err;
+    }
+    p.pending.delete(provisional);
     p.pending.set(row.id, submittedAt);
     p.submissions++;
     this.setActivity(m, p, "judging");
@@ -533,8 +546,8 @@ export class MatchManager {
     const resultOf = (p: PlayerState): PlayerResult => (winnerId === null ? "DRAW" : winnerId === p.userId ? "WIN" : "LOSS");
     const dbReason = reason === "ABORTED" ? null : reason;
 
-    try {
-      await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const save = () =>
+      prisma.$transaction(async (tx: Prisma.TransactionClient) => {
         await tx.match.update({
           where: { id: m.id },
           data: { status: "FINISHED", finishedAt: new Date(), winnerId, endReason: dbReason },
@@ -564,8 +577,20 @@ export class MatchManager {
           });
         }
       });
-    } catch (err) {
-      console.error(`[matches] ${m.id}: failed to save result`, err);
+    // Retry briefly; if the result still can't be saved, abort rather than show ratings that don't exist.
+    let saved = false;
+    for (let attempt = 1; attempt <= 3 && !saved; attempt++) {
+      try {
+        await save();
+        saved = true;
+      } catch (err) {
+        console.error(`[matches] ${m.id}: failed to save result (attempt ${attempt}/3)`, err);
+        if (attempt < 3) await new Promise((r) => setTimeout(r, 500 * attempt));
+      }
+    }
+    if (!saved) {
+      for (const p of m.players) this.emit(p.userId, "match:notice", { message: "The result couldn't be saved, so the match was aborted. Ratings are unchanged." });
+      return this.abort(m, "could not save the result", true);
     }
 
     m.result = {
@@ -592,8 +617,8 @@ export class MatchManager {
     this.release(m);
   }
 
-  private async abort(m: ActiveMatch) {
-    if (m.status !== "ACTIVE") return;
+  private async abort(m: ActiveMatch, why = "both players gone", force = false) {
+    if (m.status !== "ACTIVE" && !force) return;
     m.status = "ABORTED";
     this.clearTimers(m);
     await prisma.match.update({ where: { id: m.id }, data: { status: "ABORTED", finishedAt: new Date() } }).catch(() => {});
@@ -614,7 +639,7 @@ export class MatchManager {
         largeRuntimeMs: null,
       })),
     };
-    console.log(`[matches] ${m.id}: aborted (both players gone)`);
+    console.log(`[matches] ${m.id}: aborted (${why})`);
     this.release(m);
   }
 
@@ -634,7 +659,8 @@ export class MatchManager {
     if (!m || !m.players.some((p) => p.userId === userId) || !Array.isArray(events)) return;
     const rows = (events as AntiCheatEventDTO[])
       .slice(0, 100)
-      .filter((e) => e && ANTICHEAT_TYPES.includes(e.type) && Number.isFinite(e.at))
+      // Client clocks can be off, but not by more than a day; anything else is junk.
+      .filter((e) => e && ANTICHEAT_TYPES.includes(e.type) && Number.isFinite(e.at) && Math.abs(e.at - Date.now()) < 86_400_000)
       .map((e) => {
         const data = e.data && JSON.stringify(e.data).length <= 1000 ? (e.data as Prisma.InputJsonValue) : undefined;
         return { matchId, userId, type: e.type, clientAt: new Date(e.at), data };

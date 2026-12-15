@@ -16,7 +16,8 @@ export interface WinnerDecision {
 /**
  * Decides between two accepted attempts.
  * Earlier submission wins, unless both landed within `tieWindowMs`, in which case the
- * faster runtime on large tests wins. Equal runtimes within the window → draw.
+ * faster runtime on large tests wins. If the runtimes are also equal (within 5% / 15 ms),
+ * the earlier submission still wins; only an identical receive time *and* runtime is a draw.
  */
 export function decideBetweenAccepted(
   a: AcceptedAttempt,
