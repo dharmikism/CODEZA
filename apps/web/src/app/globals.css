@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0a0c10;
+  --color-surface: #11141a;
+  --color-surface-2: #171b23;
+  --color-line: #232936;
+  --color-ink: #e7eaf0;
+  --color-muted: #8a93a6;
+  --color-faint: #5b6476;
+  --color-accent: #b9f24a;
+  --color-accent-ink: #0d1203;
+  --color-good: #3ddc97;
+  --color-bad: #ff6b6b;
+  --color-warn: #ffbd59;
+  --color-info: #5cb8ff;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+
+/* Problem statement markdown */
+.statement h1,
+.statement h2,
+.statement h3 {
+  font-weight: 600;
+  color: var(--color-ink);
+  margin: 1.25rem 0 0.5rem;
+}
+.statement h3 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-muted);
+}
+.statement p {
+  margin: 0.5rem 0;
+  line-height: 1.65;
+  color: #c9cfdb;
+}
+.statement ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+  margin: 0.5rem 0;
+  color: #c9cfdb;
+}
+.statement li {
+  margin: 0.2rem 0;
+}
+.statement code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  padding: 0.05rem 0.3rem;
+}
+.statement strong {
+  color: var(--color-ink);
+}
+
+/* Thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2a3140 transparent;
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+.pulse-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid var(--color-accent);
+  animation: pulse-ring 1.6s ease-out infinite;
+}

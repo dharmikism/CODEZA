@@ -1,0 +1,529 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { OnMount } from "@monaco-editor/react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import {
+  VERDICT_LABEL,
+  type MatchResultDTO,
+  type MatchStateDTO,
+  type OpponentStatusDTO,
+  type SampleRunDTO,
+  type SubmissionDTO,
+  type Verdict,
+} from "@codeza/shared";
+import { TierBadge } from "@/components/TierBadge";
+import { call, getSocket, useSocketConnected, type CodezaSocket } from "@/lib/socket";
+import { useAntiCheat } from "@/lib/useAntiCheat";
+import { ResultOverlay } from "./ResultOverlay";
+
+const Editor = dynamic(() => import("@monaco-editor/react").then((m) => m.default), {
+  ssr: false,
+  loading: () => <div className="grid h-full place-items-center text-sm text-faint">Loading editor…</div>,
+});
+
+const draftKey = (matchId: string) => `codeza:draft:${matchId}`;
+
+export function MatchRoom({ matchId, userId }: { matchId: string; userId: string }) {
+  const [socket, setSocket] = useState<CodezaSocket | null>(null);
+  const connected = useSocketConnected(socket);
+  const [state, setState] = useState<MatchStateDTO | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [opp, setOpp] = useState<OpponentStatusDTO | null>(null);
+  const [subs, setSubs] = useState<SubmissionDTO[]>([]);
+  const [result, setResult] = useState<MatchResultDTO | null>(null);
+  const [showResult, setShowResult] = useState(true);
+  const [code, setCode] = useState<string | null>(null);
+  const [run, setRun] = useState<SampleRunDTO | null>(null);
+  const [panel, setPanel] = useState<"run" | "subs">("run");
+  const [busy, setBusy] = useState<"run" | "submit" | null>(null);
+  const [toast, setToast] = useState<{ text: string; tone: "bad" | "info" } | null>(null);
+  const [clockOffset, setClockOffset] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const lastActivity = useRef(0);
+  const lastDraft = useRef(0);
+  const codeRef = useRef<string>("");
+
+  const live = state?.status === "ACTIVE" && !result;
+  const antiCheat = useAntiCheat(socket, matchId, !!live);
+
+  const notify = useCallback((text: string, tone: "bad" | "info" = "bad") => {
+    setToast({ text, tone });
+    setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 4000);
+  }, []);
+
+  // Connect, join (and re-join after every reconnect), subscribe to match events.
+  useEffect(() => {
+    const s = getSocket();
+    setSocket(s);
+    const join = () => {
+      call<MatchStateDTO>((ack) => s.emit("match:join", matchId, ack))
+        .then((st) => {
+          setState(st);
+          setOpp(st.opponentStatus);
+          setSubs(st.mySubmissions);
+          setResult(st.result);
+          setClockOffset(st.serverNow - Date.now());
+          setCode((prev) => {
+            if (prev !== null) return prev;
+            const saved = typeof window !== "undefined" ? localStorage.getItem(draftKey(matchId)) : null;
+            const initial = saved ?? st.myDraft ?? st.problem.starterCode;
+            codeRef.current = initial;
+            return initial;
+          });
+          setLoadError(null);
+        })
+        .catch((e: Error) => setLoadError(e.message));
+    };
+    const onSubmission = (sub: SubmissionDTO) => {
+      setSubs((xs) => (xs.some((x) => x.id === sub.id) ? xs.map((x) => (x.id === sub.id ? sub : x)) : [...xs, sub]));
+      setPanel("subs");
+    };
+    const onEnd = (r: MatchResultDTO) => {
+      setResult(r);
+      setShowResult(true);
+      setState((st) => (st ? { ...st, status: r.endReason === "ABORTED" ? "ABORTED" : "FINISHED" } : st));
+    };
+    const onNotice = ({ message }: { message: string }) => notify(message, "info");
+
+    if (s.connected) join();
+    s.on("connect", join);
+    s.on("match:opponent", setOpp);
+    s.on("match:submission", onSubmission);
+    s.on("match:end", onEnd);
+    s.on("match:notice", onNotice);
+    return () => {
+      s.off("connect", join);
+      s.off("match:opponent", setOpp);
+      s.off("match:submission", onSubmission);
+      s.off("match:end", onEnd);
+      s.off("match:notice", onNotice);
+    };
+  }, [matchId, notify]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, []);
+
+  const onChange = useCallback(
+    (value: string | undefined) => {
+      const v = value ?? "";
+      setCode(v);
+      codeRef.current = v;
+      localStorage.setItem(draftKey(matchId), v);
+      if (!socket || !live) return;
+      const t = Date.now();
+      if (t - lastActivity.current > 1000) {
+        lastActivity.current = t;
+        socket.emit("match:activity", { matchId, typing: true });
+      }
+      if (t - lastDraft.current > 4000) {
+        lastDraft.current = t;
+        socket.emit("match:draft", { matchId, code: v });
+      }
+    },
+    [socket, live, matchId],
+  );
+
+  const runSamples = useCallback(async () => {
+    if (!socket || !live || busy) return;
+    setBusy("run");
+    setPanel("run");
+    try {
+      setRun(await call<SampleRunDTO>((ack) => socket.emit("match:run", { matchId, code: codeRef.current }, ack), 60_000));
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }, [socket, live, busy, matchId, notify]);
+
+  const submit = useCallback(async () => {
+    if (!socket || !live || busy) return;
+    setBusy("submit");
+    setPanel("subs");
+    try {
+      const sub = await call<SubmissionDTO>((ack) => socket.emit("match:submit", { matchId, code: codeRef.current }, ack));
+      setSubs((xs) => (xs.some((x) => x.id === sub.id) ? xs : [...xs, sub]));
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }, [socket, live, busy, matchId, notify]);
+
+  const forfeit = useCallback(async () => {
+    if (!socket || !live) return;
+    if (!confirm("Forfeit this match? It counts as a loss.")) return;
+    await call((ack) => socket.emit("match:forfeit", matchId, ack)).catch((e: Error) => notify(e.message));
+  }, [socket, live, matchId, notify]);
+
+  // Keyboard shortcuts outside the editor too.
+  const actions = useRef({ runSamples, submit });
+  actions.current = { runSamples, submit };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter") return;
+      e.preventDefault();
+      if (e.shiftKey) void actions.current.submit();
+      else void actions.current.runSamples();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const onMount = useCallback<OnMount>(
+    (ed) => {
+      ed.onDidPaste((e) => {
+        const text = ed.getModel()?.getValueInRange(e.range) ?? "";
+        antiCheat.onPaste(text.length, text.split("\n").length);
+      });
+      ed.onDidChangeModelContent((e) => {
+        for (const c of e.changes) antiCheat.onInsert(c.text.length);
+      });
+      ed.focus();
+    },
+    [antiCheat],
+  );
+
+  const remainingMs = state ? Math.max(0, state.endsAt - (now + clockOffset)) : 0;
+  const pending = subs.some((s) => s.verdict === "QUEUED" || s.verdict === "RUNNING");
+  const solved = subs.some((s) => s.verdict === "ACCEPTED");
+
+  if (loadError && !state) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-24 text-center">
+        <p className="text-lg font-medium">Can&apos;t open this match</p>
+        <p className="mt-2 text-sm text-muted">{loadError}</p>
+        <Link href="/play" className="mt-6 inline-block rounded-lg bg-accent px-5 py-2.5 font-semibold text-accent-ink">
+          Back to play
+        </Link>
+      </main>
+    );
+  }
+  if (!state || code === null) {
+    return <main className="grid h-[calc(100vh-3.5rem)] place-items-center text-sm text-muted">{connected ? "Joining match…" : "Connecting…"}</main>;
+  }
+
+  return (
+    <main className="flex h-[calc(100vh-3.5rem)] flex-col">
+      <TopBar
+        state={state}
+        opp={opp}
+        remainingMs={remainingMs}
+        live={!!live}
+        connected={connected}
+        mySubs={subs.length}
+        solved={solved}
+        onForfeit={forfeit}
+        result={result}
+        onShowResult={() => setShowResult(true)}
+      />
+      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(320px,38%)_1fr]">
+        <ProblemPanel state={state} />
+        <section className="flex min-h-0 flex-col border-l border-line">
+          <div className="flex items-center gap-2 border-b border-line bg-surface px-3 py-2">
+            <span className="rounded bg-surface-2 px-2 py-1 font-mono text-xs text-muted">Python 3.12</span>
+            <button
+              className="rounded px-2 py-1 text-xs text-faint hover:text-ink disabled:opacity-40"
+              disabled={!live}
+              onClick={() => {
+                if (confirm("Replace your code with the starter template?")) {
+                  antiCheat.markProgrammatic();
+                  onChange(state.problem.starterCode);
+                }
+              }}
+            >
+              Reset
+            </button>
+            <span className="ml-auto hidden text-xs text-faint lg:inline">Ctrl+Enter run · Ctrl+Shift+Enter submit</span>
+            <button
+              onClick={runSamples}
+              disabled={!live || !!busy}
+              className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-surface-2 disabled:opacity-40"
+            >
+              {busy === "run" ? "Running…" : "Run samples"}
+            </button>
+            <button
+              onClick={submit}
+              disabled={!live || !!busy || pending || solved}
+              className="rounded-md bg-accent px-4 py-1.5 text-sm font-semibold text-accent-ink hover:brightness-110 disabled:opacity-40"
+            >
+              {pending ? "Judging…" : solved ? "Solved" : "Submit"}
+            </button>
+          </div>
+          <div className="min-h-0 flex-1">
+            <Editor
+              language="python"
+              theme="vs-dark"
+              value={code}
+              onChange={onChange}
+              onMount={onMount}
+              options={{
+                fontSize: 14,
+                fontFamily: "var(--font-mono-face), monospace",
+                minimap: { enabled: false },
+                scrollBeyondLastLine: false,
+                tabSize: 4,
+                readOnly: !live,
+                automaticLayout: true,
+                padding: { top: 12 },
+              }}
+            />
+          </div>
+          <OutputPanel panel={panel} setPanel={setPanel} run={run} subs={subs} busy={busy} />
+        </section>
+      </div>
+      {toast && (
+        <div
+          className={`fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-lg border px-4 py-2.5 text-sm shadow-xl ${
+            toast.tone === "bad" ? "border-bad/40 bg-[#2a1214] text-bad" : "border-info/40 bg-[#0f1d2a] text-info"
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
+      {result && showResult && <ResultOverlay result={result} userId={userId} matchId={matchId} onClose={() => setShowResult(false)} />}
+    </main>
+  );
+}
+
+// ───────────────────────────── top bar ─────────────────────────────
+
+function TopBar(props: {
+  state: MatchStateDTO;
+  opp: OpponentStatusDTO | null;
+  remainingMs: number;
+  live: boolean;
+  connected: boolean;
+  mySubs: number;
+  solved: boolean;
+  result: MatchResultDTO | null;
+  onForfeit: () => void;
+  onShowResult: () => void;
+}) {
+  const { state, opp, remainingMs, live } = props;
+  const secs = Math.ceil(remainingMs / 1000);
+  const mm = Math.floor(secs / 60);
+  const ss = String(secs % 60).padStart(2, "0");
+  const urgent = live && secs <= 60;
+  const total = opp?.total || 1;
+
+  return (
+    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-line bg-surface px-4 py-2.5">
+      <div className="flex min-w-0 items-center gap-3">
+        <TierBadge tier={state.me.tier} />
+        <div className="min-w-0">
+          <p className="truncate font-medium">
+            {state.me.username} <span className="text-xs text-faint">(you)</span>
+          </p>
+          <p className="text-xs text-muted">
+            {Math.round(state.me.rating)} · {props.mySubs} submission{props.mySubs === 1 ? "" : "s"}
+            {props.solved && <span className="ml-1 text-good">· solved</span>}
+          </p>
+        </div>
+        {!props.connected && <span className="rounded bg-warn/15 px-2 py-0.5 text-xs text-warn">reconnecting…</span>}
+      </div>
+
+      <div className="text-center">
+        {live ? (
+          <p className={`font-mono text-3xl font-semibold tabular-nums ${urgent ? "text-bad" : ""}`}>
+            {mm}:{ss}
+          </p>
+        ) : (
+          <button onClick={props.onShowResult} className="rounded-md bg-surface-2 px-3 py-1.5 text-sm font-medium hover:bg-line">
+            {props.result ? "Match over · see result" : "Match over"}
+          </button>
+        )}
+        {live && (
+          <button onClick={props.onForfeit} className="text-[11px] text-faint hover:text-bad">
+            forfeit
+          </button>
+        )}
+      </div>
+
+      <div className="flex min-w-0 items-center justify-end gap-3">
+        <div className="min-w-0 text-right">
+          <p className="truncate font-medium">{state.opponent.username}</p>
+          <p className="text-xs text-muted">
+            <OpponentActivity opp={opp} /> · {opp?.submissions ?? 0} sub{opp?.submissions === 1 ? "" : "s"}
+          </p>
+          <div className="mt-1 ml-auto h-1 w-36 overflow-hidden rounded-full bg-surface-2" title="Most hidden tests passed in one submission">
+            <div
+              className={`h-full rounded-full ${opp?.solved ? "bg-good" : "bg-info"}`}
+              style={{ width: `${((opp?.bestPassed ?? 0) / total) * 100}%` }}
+            />
+          </div>
+        </div>
+        <div className="relative">
+          <TierBadge tier={state.opponent.tier} />
+          <span
+            className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface ${opp?.connected ? "bg-good" : "bg-faint"}`}
+            title={opp?.connected ? "online" : "offline"}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OpponentActivity({ opp }: { opp: OpponentStatusDTO | null }) {
+  if (!opp) return <span>…</span>;
+  if (opp.solved) return <span className="text-good">solved</span>;
+  if (!opp.connected) return <span className="text-warn">offline</span>;
+  const label = { idle: "thinking", typing: "typing…", running: "running samples", judging: "judging submission" }[opp.activity];
+  const tone = opp.activity === "judging" ? "text-info" : opp.activity === "idle" ? "text-muted" : "text-ink";
+  return (
+    <span className={tone}>
+      {label}
+      {opp.lastVerdict && opp.activity !== "judging" && <span className="text-faint"> · last: {VERDICT_LABEL[opp.lastVerdict].toLowerCase()}</span>}
+    </span>
+  );
+}
+
+// ───────────────────────────── problem ─────────────────────────────
+
+function ProblemPanel({ state }: { state: MatchStateDTO }) {
+  const p = state.problem;
+  return (
+    <section className="min-h-0 overflow-y-auto px-6 py-5">
+      <div className="flex items-start justify-between gap-3">
+        <h1 className="text-xl font-semibold">{p.title}</h1>
+        <span className="mt-1 flex gap-0.5" title={`Difficulty ${p.difficulty}/5`}>
+          {[1, 2, 3, 4, 5].map((i) => (
+            <span key={i} className={`h-1.5 w-3 rounded-full ${i <= p.difficulty ? "bg-accent" : "bg-surface-2"}`} />
+          ))}
+        </span>
+      </div>
+      <p className="mt-1 font-mono text-xs text-faint">
+        time {p.timeLimitMs / 1000}s / test · memory {p.memoryLimitMb} MB · stdin → stdout
+      </p>
+      <div className="statement mt-3 text-[15px]">
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>{p.statement}</ReactMarkdown>
+      </div>
+      <h3 className="mt-6 mb-2 text-xs font-medium uppercase tracking-widest text-muted">Examples</h3>
+      <div className="space-y-3">
+        {p.samples.map((s, i) => (
+          <div key={i} className="grid grid-cols-2 gap-2">
+            <IOBlock label={`Input ${i + 1}`} text={s.input} />
+            <IOBlock label="Output" text={s.expected} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function IOBlock({ label, text, tone }: { label: string; text: string; tone?: "good" | "bad" }) {
+  const border = tone === "good" ? "border-good/40" : tone === "bad" ? "border-bad/40" : "border-line";
+  return (
+    <div className={`min-w-0 rounded-lg border ${border} bg-surface`}>
+      <p className="border-b border-line px-3 py-1 text-[11px] uppercase tracking-wider text-faint">{label}</p>
+      <pre className="max-h-48 overflow-auto px-3 py-2 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-all">
+        {text.length > 2000 ? text.slice(0, 2000) + "\n…" : text || <span className="text-faint">(empty)</span>}
+      </pre>
+    </div>
+  );
+}
+
+// ───────────────────────────── output ─────────────────────────────
+
+const VERDICT_TONE: Record<Verdict, string> = {
+  QUEUED: "text-muted",
+  RUNNING: "text-info",
+  ACCEPTED: "text-good",
+  WRONG_ANSWER: "text-bad",
+  TIME_LIMIT: "text-warn",
+  MEMORY_LIMIT: "text-warn",
+  RUNTIME_ERROR: "text-bad",
+  COMPILE_ERROR: "text-bad",
+  INTERNAL_ERROR: "text-muted",
+};
+
+function OutputPanel(props: {
+  panel: "run" | "subs";
+  setPanel: (p: "run" | "subs") => void;
+  run: SampleRunDTO | null;
+  subs: SubmissionDTO[];
+  busy: "run" | "submit" | null;
+}) {
+  const { panel, setPanel, run, subs } = props;
+  const sorted = useMemo(() => [...subs].sort((a, b) => b.submittedAt - a.submittedAt), [subs]);
+  const tab = (id: "run" | "subs", label: string) => (
+    <button
+      onClick={() => setPanel(id)}
+      className={`border-b-2 px-3 py-2 text-sm ${panel === id ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="flex h-60 shrink-0 flex-col border-t border-line bg-surface">
+      <div className="flex border-b border-line px-2">
+        {tab("run", "Sample run")}
+        {tab("subs", `Submissions${subs.length ? ` (${subs.length})` : ""}`)}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        {panel === "run" ? (
+          props.busy === "run" ? (
+            <p className="text-sm text-muted">Running your code on the examples…</p>
+          ) : !run ? (
+            <p className="text-sm text-faint">Run your code against the examples. Sample runs are free and don&apos;t count as submissions.</p>
+          ) : run.compileError ? (
+            <pre className="font-mono text-sm whitespace-pre-wrap text-bad">{run.compileError}</pre>
+          ) : (
+            <div className="space-y-3">
+              {run.tests.map((t) => (
+                <div key={t.index}>
+                  <p className="mb-1.5 text-sm">
+                    <span className="text-muted">Example {t.index}: </span>
+                    <span className={VERDICT_TONE[t.verdict]}>{VERDICT_LABEL[t.verdict]}</span>
+                    <span className="ml-2 font-mono text-xs text-faint">{t.cpuMs} ms</span>
+                    {t.message && <span className="ml-2 font-mono text-xs text-bad">{t.message}</span>}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <IOBlock label="Your output" text={t.stdout} tone={t.verdict === "ACCEPTED" ? "good" : "bad"} />
+                    <IOBlock label="Expected" text={t.expected} />
+                  </div>
+                  {t.stderr && t.verdict !== "ACCEPTED" && (
+                    <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-[#1d1214] p-2 font-mono text-xs whitespace-pre-wrap text-bad/90">{t.stderr}</pre>
+                  )}
+                </div>
+              ))}
+            </div>
+          )
+        ) : sorted.length === 0 ? (
+          <p className="text-sm text-faint">Submissions are judged on all hidden tests. Your first fully accepted submission decides your solve time.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <tbody>
+              {sorted.map((s, i) => (
+                <tr key={s.id} className="border-b border-line/60 last:border-0">
+                  <td className="py-2 pr-3 font-mono text-xs text-faint">#{sorted.length - i}</td>
+                  <td className={`py-2 pr-3 font-medium ${VERDICT_TONE[s.verdict]}`}>
+                    {s.verdict === "QUEUED" || s.verdict === "RUNNING" ? "Judging…" : VERDICT_LABEL[s.verdict]}
+                  </td>
+                  <td className="py-2 pr-3 font-mono text-xs text-muted">
+                    {s.verdict === "QUEUED" || s.verdict === "RUNNING" ? "" : `${s.passed}/${s.total} tests`}
+                  </td>
+                  <td className="py-2 pr-3 text-xs text-muted">
+                    {s.failedTest && s.verdict !== "ACCEPTED" && s.verdict !== "COMPILE_ERROR" ? `failed on test ${s.failedTest}` : ""}
+                    {s.message && <span className="ml-1 font-mono text-bad/90">{s.message}</span>}
+                  </td>
+                  <td className="py-2 text-right font-mono text-xs text-faint">
+                    {s.runtimeMs !== undefined && s.verdict === "ACCEPTED" ? `${s.runtimeMs} ms max · ` : ""}
+                    {new Date(s.submittedAt).toLocaleTimeString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}

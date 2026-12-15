@@ -1,0 +1,90 @@
+"use client";
+
+import Link from "next/link";
+import type { MatchResultDTO } from "@codeza/shared";
+import { TierBadge } from "@/components/TierBadge";
+
+const REASON: Record<MatchResultDTO["endReason"], string> = {
+  SOLVED: "First to pass every hidden test",
+  TIEBREAK_RUNTIME: "Both solved within 2 seconds: decided by runtime on the large tests",
+  TIMEOUT: "Time ran out with no accepted solution",
+  FORFEIT: "A player forfeited",
+  DISCONNECT: "A player left the match",
+  DRAW: "Dead heat: same time, same runtime",
+  ABORTED: "Match aborted: no rating change",
+};
+
+export function ResultOverlay({
+  result,
+  userId,
+  matchId,
+  onClose,
+}: {
+  result: MatchResultDTO;
+  userId: string;
+  matchId: string;
+  onClose: () => void;
+}) {
+  const me = result.players.find((p) => p.userId === userId) ?? result.players[0];
+  const headline =
+    result.endReason === "ABORTED" ? "Aborted" : me.result === "WIN" ? "Victory" : me.result === "LOSS" ? "Defeat" : "Draw";
+  const tone = me.result === "WIN" && result.endReason !== "ABORTED" ? "text-accent" : me.result === "LOSS" ? "text-bad" : "text-ink";
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-7 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <p className={`text-center text-4xl font-semibold tracking-tight ${tone}`}>{headline}</p>
+        <p className="mt-2 text-center text-sm text-muted">{REASON[result.endReason]}</p>
+
+        <div className="mt-6 space-y-2">
+          {result.players.map((p) => {
+            const delta = p.ratingAfter - p.ratingBefore;
+            const tierChanged = p.tierAfter !== p.tierBefore;
+            return (
+              <div
+                key={p.userId}
+                className={`flex items-center gap-3 rounded-xl border px-4 py-3 ${p.userId === userId ? "border-accent/30 bg-accent/5" : "border-line bg-surface-2"}`}
+              >
+                <TierBadge tier={p.tierAfter} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">
+                    {p.username}
+                    {p.userId === userId && <span className="text-xs text-faint"> (you)</span>}
+                    {result.winnerId === p.userId && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-[11px] text-accent">winner</span>}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {p.solvedAt ? `solved${p.largeRuntimeMs !== null ? ` · ${p.largeRuntimeMs} ms on large tests` : ""}` : "not solved"}
+                    {tierChanged && (
+                      <span className="ml-1">
+                        · tier {p.tierBefore} → <span className="text-ink">{p.tierAfter}</span>
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div className="text-right font-mono">
+                  <p className="text-sm">{Math.round(p.ratingAfter)}</p>
+                  <p className={`text-xs ${delta > 0.5 ? "text-good" : delta < -0.5 ? "text-bad" : "text-faint"}`}>
+                    {delta >= 0 ? "+" : ""}
+                    {Math.round(delta)}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-7 flex gap-2">
+          <Link href="/play" className="flex-1 rounded-lg bg-accent py-2.5 text-center font-semibold text-accent-ink hover:brightness-110">
+            Play again
+          </Link>
+          <Link href={`/matches/${matchId}`} className="flex-1 rounded-lg border border-line py-2.5 text-center hover:bg-surface-2">
+            Match summary
+          </Link>
+          <button onClick={onClose} className="rounded-lg border border-line px-4 py-2.5 text-sm text-muted hover:bg-surface-2">
+            Review code
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

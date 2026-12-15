@@ -1,0 +1,38 @@
+import { NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import { z } from "zod";
+import { prisma } from "@codeza/db";
+import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/session";
+
+const Body = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3, "Username must be at least 3 characters")
+    .max(20, "Username must be at most 20 characters")
+    .regex(/^[a-zA-Z0-9_]+$/, "Use letters, digits and underscores only"),
+  email: z.string().trim().toLowerCase().email("Enter a valid email"),
+  password: z.string().min(8, "Password must be at least 8 characters").max(200),
+});
+
+export async function POST(req: Request) {
+  const parsed = Body.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
+  }
+  const { username, email, password } = parsed.data;
+  const clash = await prisma.user.findFirst({
+    where: { OR: [{ username: { equals: username, mode: "insensitive" } }, { email }] },
+    select: { username: true },
+  });
+  if (clash) {
+    const which = clash.username.toLowerCase() === username.toLowerCase() ? "That username is taken" : "That email is already registered";
+    return NextResponse.json({ error: which }, { status: 409 });
+  }
+  const user = await prisma.user.create({
+    data: { username, email, passwordHash: await bcrypt.hash(password, 10) },
+  });
+  const res = NextResponse.json({ ok: true, username: user.username });
+  res.cookies.set(SESSION_COOKIE, await signSession({ userId: user.id, username: user.username }), sessionCookieOptions);
+  return res;
+}
