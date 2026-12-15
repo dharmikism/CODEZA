@@ -102,6 +102,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     s.on("match:end", onEnd);
     s.on("match:notice", onNotice);
     return () => {
+      s.emit("match:leave", matchId);
       s.off("connect", join);
       s.off("match:opponent", setOpp);
       s.off("match:submission", onSubmission);
@@ -197,6 +198,18 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   );
 
   const remainingMs = state ? Math.max(0, state.endsAt - (now + clockOffset)) : 0;
+
+  // Tab title: live countdown, or the outcome (useful when the match tab is in the background).
+  const me = result?.players.find((p) => p.userId === userId);
+  const secsLeft = Math.ceil(remainingMs / 1000);
+  const title = !state
+    ? "Match · Codeza"
+    : result
+      ? `${result.endReason === "ABORTED" ? "Aborted" : me?.result === "WIN" ? "🏆 Victory" : me?.result === "LOSS" ? "Defeat" : "Draw"} · Codeza`
+      : `${Math.floor(secsLeft / 60)}:${String(secsLeft % 60).padStart(2, "0")} · ${state.problem.title}`;
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
   const pending = subs.some((s) => s.verdict === "QUEUED" || s.verdict === "RUNNING");
   const solved = subs.some((s) => s.verdict === "ACCEPTED");
 
@@ -385,6 +398,7 @@ function TopBar(props: {
 function OpponentActivity({ opp }: { opp: OpponentStatusDTO | null }) {
   if (!opp) return <span>…</span>;
   if (opp.solved) return <span className="text-good">solved</span>;
+  if (!opp.joined) return <span className="text-muted">opening the match…</span>;
   if (!opp.connected) return <span className="text-warn">offline</span>;
   const label = { idle: "thinking", typing: "typing…", running: "running samples", judging: "judging submission" }[opp.activity];
   const tone = opp.activity === "judging" ? "text-info" : opp.activity === "idle" ? "text-muted" : "text-ink";

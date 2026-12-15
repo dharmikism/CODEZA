@@ -142,4 +142,4 @@ Each player writes a problem (statement, tests, reference solution) for the oppo
 - **Single realtime process.** Queue and live match state are in memory. If the realtime server restarts, live matches are marked aborted with no rating change. Scaling out needs Redis (queue, presence) and the Socket.IO Redis adapter.
 - **Docker startup cost.** Each submission starts a fresh container, which takes about 0.4 s of overhead. A warm worker pool is the next step for scale.
 - **Monaco loads from a CDN** (jsDelivr) through `@monaco-editor/react`.
-- **No rate limiting** on login or signup yet.
+- **Rate limits are in memory** (login, signup, socket events); move them to Redis when running more than one instance.

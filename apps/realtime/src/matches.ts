@@ -41,6 +41,7 @@ interface PlayerState {
   rd: number;
   volatility: number;
   sockets: number;
+  joined: boolean;
   activity: OpponentActivity;
   typingTimer: NodeJS.Timeout | null;
   graceTimer: NodeJS.Timeout | null;
@@ -155,6 +156,7 @@ export class MatchManager {
       rd: p.rd,
       volatility: p.volatility,
       sockets: 0,
+      joined: false,
       activity: "idle",
       typingTimer: null,
       graceTimer: null,
@@ -261,6 +263,7 @@ export class MatchManager {
     const p = m?.players.find((x) => x.userId === userId);
     if (!m || !p) return;
     p.sockets++;
+    p.joined = true;
     if (p.graceTimer) {
       clearTimeout(p.graceTimer);
       p.graceTimer = null;
@@ -640,6 +643,7 @@ export class MatchManager {
 
   private statusOf(m: ActiveMatch, p: PlayerState): OpponentStatusDTO {
     return {
+      joined: p.joined,
       connected: p.sockets > 0,
       activity: p.activity,
       submissions: p.submissions,
@@ -691,6 +695,7 @@ export class MatchManager {
       me: toPlayer(me),
       opponent: toPlayer(opp),
       opponentStatus: {
+        joined: true,
         connected: false,
         activity: "idle",
         submissions: oppSubs.length,

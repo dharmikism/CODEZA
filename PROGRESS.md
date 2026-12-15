@@ -48,9 +48,9 @@ See the bottom of this file for the live list. Items are checked off as they lan
 
 - [x] Fresh-clone check: follow the README from an empty folder (install, setup, migrations on an empty DB)
 - [x] Full docker-compose option (`--profile full`); the browser e2e passes against it
-- [ ] Leaving the match page (client-side navigation) detaches from the match, like closing the tab does
-- [ ] "Waiting for opponent to open the match" state, plus tab-title alert when a match is found
-- [ ] Rate limiting on login, signup and sockets
+- [x] Leaving the match page (client-side navigation) detaches from the match, like closing the tab does
+- [x] "Opening the match…" opponent state; tab title shows the countdown, "Match found!" and the result
+- [x] Rate limiting: login (30 per IP, 10 per account, per 5 min), signup (20 per IP per hour), anti-cheat batches per socket; run/submit already have cooldowns
 - [ ] GitHub Actions CI: typecheck, unit tests, sandbox self-test
 - [x] Fixed: after signup in production builds, users were sent back to /login (a logged-out prefetch of /play was cached). Login, signup and logout now use a full page load.
 - [x] Fixed: the Monaco editor is now uncontrolled, so React re-renders can never rewrite a player's code (this also stopped spurious "large insert" anti-cheat events)

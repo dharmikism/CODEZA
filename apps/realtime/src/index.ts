@@ -12,6 +12,7 @@ interface SocketData {
   user: SocketUser;
   /** Match ids this socket is currently viewing. */
   matches: Set<string>;
+  antiCheatBatches: number[];
 }
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
@@ -61,6 +62,7 @@ io.use(async (socket, next) => {
   if (!user) return next(new Error("unauthorized"));
   socket.data.user = user;
   socket.data.matches = new Set();
+  socket.data.antiCheatBatches = [];
   next();
 });
 
@@ -111,6 +113,10 @@ io.on("connection", (socket: ClientSocket) => {
     }),
   );
 
+  socket.on("match:leave", (matchId) => {
+    if (typeof matchId === "string" && socket.data.matches.delete(matchId)) matches.detach(user.id, matchId);
+  });
+
   socket.on("match:activity", (p) => {
     if (p && typeof p.matchId === "string") matches.activity(user.id, p.matchId, !!p.typing);
   });
@@ -131,6 +137,12 @@ io.on("connection", (socket: ClientSocket) => {
   );
 
   socket.on("anticheat:events", (p) => {
+    // The client batches every 3 s (plus a final flush on leave); allow bursts, drop floods.
+    const now = Date.now();
+    const recent = socket.data.antiCheatBatches.filter((t) => now - t < 10_000);
+    if (recent.length >= 10) return;
+    recent.push(now);
+    socket.data.antiCheatBatches = recent;
     if (p && typeof p.matchId === "string") {
       matches.recordAntiCheat(user.id, p.matchId, p.events).catch((e) => console.error("[anticheat]", e));
     }

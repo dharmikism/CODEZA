@@ -39,6 +39,8 @@ export interface SubmissionDTO {
 export type OpponentActivity = "idle" | "typing" | "running" | "judging";
 
 export interface OpponentStatusDTO {
+  /** Has opened the match page at least once. */
+  joined: boolean;
   connected: boolean;
   activity: OpponentActivity;
   submissions: number;
@@ -120,6 +122,8 @@ export interface ClientToServerEvents {
   "queue:join": (ack: Ack<QueueStatusDTO>) => void;
   "queue:leave": (ack: Ack<QueueStatusDTO>) => void;
   "match:join": (matchId: string, ack: Ack<MatchStateDTO>) => void;
+  /** The tab navigated away from the match page without disconnecting. */
+  "match:leave": (matchId: string) => void;
   "match:activity": (p: { matchId: string; typing: boolean }) => void;
   "match:draft": (p: { matchId: string; code: string }) => void;
   "match:run": (p: { matchId: string; code: string }, ack: Ack<SampleRunDTO>) => void;

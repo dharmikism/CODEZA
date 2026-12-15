@@ -21,6 +21,7 @@ export function PlayClient() {
     setSocket(s);
     const onFound = ({ matchId }: { matchId: string }) => {
       matched.current = true;
+      document.title = "⚔️ Match found! · Codeza";
       router.push(`/match/${matchId}`);
     };
     const onStatus = (q: QueueStatusDTO) => setStatus(q);
@@ -52,6 +53,9 @@ export function PlayClient() {
   }
 
   const elapsed = status.since ? Math.max(0, Math.floor((now - status.since) / 1000)) : 0;
+  useEffect(() => {
+    if (!matched.current) document.title = status.state === "searching" ? `Searching… ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")} · Codeza` : "Play · Codeza";
+  }, [status.state, elapsed]);
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-line bg-surface p-10">

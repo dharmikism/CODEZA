@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@codeza/db";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/session";
+import { clientIp, rateLimit } from "@/lib/rateLimit";
 
 const Body = z.object({
   username: z
@@ -16,6 +17,8 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
+  const limited = rateLimit(`signup:ip:${clientIp(req)}`, 20, 60 * 60_000);
+  if (!limited.ok) return NextResponse.json({ error: `Too many attempts. Try again in ${limited.retryAfterSec} s.` }, { status: 429 });
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
