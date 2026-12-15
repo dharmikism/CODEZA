@@ -1,0 +1,39 @@
+{
+  "name": "codeza",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n web,rt -c cyan,magenta \"npm run dev -w @codeza/web\" \"npm run dev -w @codeza/realtime\"",
+    "dev:web": "npm run dev -w @codeza/web",
+    "dev:realtime": "npm run dev -w @codeza/realtime",
+    "db:up": "docker compose up -d postgres",
+    "db:migrate": "npm run migrate -w @codeza/db",
+    "db:generate": "npm run generate -w @codeza/db",
+    "db:seed": "npm run seed -w @codeza/db",
+    "db:reset": "npm run reset -w @codeza/db",
+    "runner:build": "docker build -t codeza-runner:latest runner",
+    "judge:selftest": "npm run selftest -w @codeza/judge",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "setup": "npm run db:up && npm run runner:build && npm run db:migrate && npm run db:seed"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "@types/node": "^22.10.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "prisma@6.19.3": true,
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "esbuild@0.28.2": true
+  }
+}

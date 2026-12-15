@@ -1,0 +1,211 @@
+// Codeza data model.
+// Designed for the future "authored" mode: each MatchPlayer has its own problemId
+// (in STANDARD mode both players share one), and Problem carries an author,
+// a reference solution and a validation status.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+  rating       Float    @default(1500)
+  rd           Float    @default(350)
+  volatility   Float    @default(0.06)
+  wins         Int      @default(0)
+  losses       Int      @default(0)
+  draws        Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  matchPlayers     MatchPlayer[]
+  submissions      Submission[]
+  antiCheatEvents  AntiCheatEvent[]
+  authoredProblems Problem[]        @relation("ProblemAuthor")
+
+  @@index([rating])
+}
+
+enum ProblemSource {
+  SEED
+  PLAYER
+}
+
+enum ProblemStatus {
+  DRAFT
+  VALIDATING
+  ACCEPTED
+  REJECTED
+}
+
+model Problem {
+  id                String        @id @default(cuid())
+  slug              String        @unique
+  title             String
+  statement         String // markdown
+  difficulty        Int // 1 (easy) .. 5 (hard)
+  timeLimitMs       Int           @default(2000)
+  memoryLimitMb     Int           @default(256)
+  starterCode       String
+  source            ProblemSource @default(SEED)
+  status            ProblemStatus @default(ACCEPTED)
+  authorId          String?
+  author            User?         @relation("ProblemAuthor", fields: [authorId], references: [id])
+  /// Must pass every test before the problem can be ACCEPTED (enforced for seeds and, later, player problems).
+  referenceSolution String?
+  validationLog     String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  testCases    TestCase[]
+  matchPlayers MatchPlayer[]
+  submissions  Submission[]
+
+  @@index([status, difficulty])
+}
+
+model TestCase {
+  id        String  @id @default(cuid())
+  problemId String
+  problem   Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  ordinal   Int
+  input     String
+  expected  String
+  /// Shown to players in the statement and used by "Run samples".
+  isSample  Boolean @default(false)
+  /// Runtime on these tests is the tie-breaker.
+  isLarge   Boolean @default(false)
+
+  @@unique([problemId, ordinal])
+}
+
+enum MatchMode {
+  STANDARD
+  AUTHORED
+}
+
+enum MatchStatus {
+  ACTIVE
+  FINISHED
+  ABORTED
+}
+
+enum EndReason {
+  SOLVED
+  TIEBREAK_RUNTIME
+  TIMEOUT
+  FORFEIT
+  DISCONNECT
+  DRAW
+}
+
+model Match {
+  id         String      @id @default(cuid())
+  mode       MatchMode   @default(STANDARD)
+  status     MatchStatus @default(ACTIVE)
+  startedAt  DateTime    @default(now())
+  endsAt     DateTime
+  finishedAt DateTime?
+  winnerId   String?
+  endReason  EndReason?
+
+  players         MatchPlayer[]
+  submissions     Submission[]
+  antiCheatEvents AntiCheatEvent[]
+
+  @@index([status])
+}
+
+enum PlayerResult {
+  WIN
+  LOSS
+  DRAW
+}
+
+model MatchPlayer {
+  matchId        String
+  match          Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User          @relation(fields: [userId], references: [id])
+  /// The problem this player solves. Same for both players in STANDARD mode.
+  problemId      String
+  problem        Problem       @relation(fields: [problemId], references: [id])
+  ratingBefore   Float
+  rdBefore       Float
+  volBefore      Float
+  ratingAfter    Float?
+  rdAfter        Float?
+  result         PlayerResult?
+  solvedAt       DateTime?
+  largeRuntimeMs Int?
+  draft          String?
+
+  @@id([matchId, userId])
+  @@index([userId])
+}
+
+enum Verdict {
+  QUEUED
+  RUNNING
+  ACCEPTED
+  WRONG_ANSWER
+  TIME_LIMIT
+  MEMORY_LIMIT
+  RUNTIME_ERROR
+  COMPILE_ERROR
+  INTERNAL_ERROR
+}
+
+model Submission {
+  id             String    @id @default(cuid())
+  matchId        String
+  match          Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User      @relation(fields: [userId], references: [id])
+  problemId      String
+  problem        Problem   @relation(fields: [problemId], references: [id])
+  language       String    @default("python")
+  code           String
+  verdict        Verdict   @default(QUEUED)
+  passed         Int       @default(0)
+  total          Int       @default(0)
+  failedTest     Int?
+  message        String?
+  maxRuntimeMs   Int?
+  largeRuntimeMs Int?
+  /// Server receive time: decides who solved first.
+  submittedAt    DateTime  @default(now())
+  judgedAt       DateTime?
+
+  @@index([matchId, userId])
+}
+
+enum AntiCheatType {
+  PASTE
+  TAB_HIDDEN
+  TAB_VISIBLE
+  WINDOW_BLUR
+  WINDOW_FOCUS
+  LARGE_INSERT
+}
+
+model AntiCheatEvent {
+  id       String        @id @default(cuid())
+  matchId  String
+  match    Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User          @relation(fields: [userId], references: [id])
+  type     AntiCheatType
+  data     Json?
+  clientAt DateTime
+  at       DateTime      @default(now())
+
+  @@index([matchId, userId])
+}

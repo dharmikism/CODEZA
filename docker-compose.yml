@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: codeza-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: codeza
+      POSTGRES_PASSWORD: codeza
+      POSTGRES_DB: codeza
+    ports:
+      - "5433:5432"
+    volumes:
+      - codeza-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codeza -d codeza"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Sandbox image used by the judge. Not a long-running service: the realtime
+  # server starts one short-lived container per submission with `docker run`.
+  # `docker compose build runner` (or `npm run runner:build`) builds it.
+  runner:
+    image: codeza-runner:latest
+    build: ./runner
+    profiles: ["build-only"]
+
+volumes:
+  codeza-pgdata:

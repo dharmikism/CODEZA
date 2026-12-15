@@ -1,0 +1,139 @@
+/**
+ * Socket.IO contract between the browser and apps/realtime.
+ * The server is authoritative for time, submissions and results.
+ */
+import type { Verdict } from "./verdicts";
+
+export interface PlayerDTO {
+  userId: string;
+  username: string;
+  rating: number;
+  rd: number;
+  tier: string;
+}
+
+export interface ProblemDTO {
+  slug: string;
+  title: string;
+  statement: string; // markdown
+  difficulty: number;
+  starterCode: string;
+  timeLimitMs: number;
+  memoryLimitMb: number;
+  samples: { input: string; expected: string }[];
+}
+
+export interface SubmissionDTO {
+  id: string;
+  verdict: Verdict;
+  passed: number;
+  total: number;
+  submittedAt: number;
+  /** 1-based index of the first failing test (hidden tests are never revealed). */
+  failedTest?: number;
+  /** Only for syntax errors, or runtime errors on a sample test. */
+  message?: string;
+  runtimeMs?: number;
+}
+
+export type OpponentActivity = "idle" | "typing" | "running" | "judging";
+
+export interface OpponentStatusDTO {
+  connected: boolean;
+  activity: OpponentActivity;
+  submissions: number;
+  lastVerdict: Verdict | null;
+  bestPassed: number;
+  total: number;
+  solved: boolean;
+}
+
+export type EndReason = "SOLVED" | "TIEBREAK_RUNTIME" | "TIMEOUT" | "FORFEIT" | "DISCONNECT" | "DRAW";
+export type PlayerResult = "WIN" | "LOSS" | "DRAW";
+
+export interface MatchResultDTO {
+  winnerId: string | null;
+  endReason: EndReason;
+  players: {
+    userId: string;
+    username: string;
+    result: PlayerResult;
+    ratingBefore: number;
+    ratingAfter: number;
+    rdBefore: number;
+    rdAfter: number;
+    tierBefore: string;
+    tierAfter: string;
+    solvedAt: number | null;
+    largeRuntimeMs: number | null;
+  }[];
+}
+
+export interface MatchStateDTO {
+  matchId: string;
+  status: "ACTIVE" | "FINISHED" | "ABORTED";
+  startedAt: number;
+  endsAt: number;
+  serverNow: number;
+  problem: ProblemDTO;
+  me: PlayerDTO;
+  opponent: PlayerDTO;
+  opponentStatus: OpponentStatusDTO;
+  mySubmissions: SubmissionDTO[];
+  /** Code last saved on the server for this player, to restore after a reload. */
+  myDraft: string | null;
+  result: MatchResultDTO | null;
+}
+
+export interface SampleRunDTO {
+  compileError: string | null;
+  tests: {
+    index: number;
+    verdict: Verdict;
+    input: string;
+    expected: string;
+    stdout: string;
+    stderr: string;
+    cpuMs: number;
+    message?: string;
+  }[];
+}
+
+export type AntiCheatType = "PASTE" | "TAB_HIDDEN" | "TAB_VISIBLE" | "WINDOW_BLUR" | "WINDOW_FOCUS" | "LARGE_INSERT";
+
+export interface AntiCheatEventDTO {
+  type: AntiCheatType;
+  at: number; // client epoch ms
+  data?: Record<string, unknown>;
+}
+
+export interface QueueStatusDTO {
+  state: "idle" | "searching";
+  since?: number;
+  window?: number;
+  playersInQueue?: number;
+}
+
+export type Ack<T> = (res: { ok: true; data: T } | { ok: false; error: string }) => void;
+
+export interface ClientToServerEvents {
+  "queue:join": (ack: Ack<QueueStatusDTO>) => void;
+  "queue:leave": (ack: Ack<QueueStatusDTO>) => void;
+  "match:join": (matchId: string, ack: Ack<MatchStateDTO>) => void;
+  "match:activity": (p: { matchId: string; typing: boolean }) => void;
+  "match:draft": (p: { matchId: string; code: string }) => void;
+  "match:run": (p: { matchId: string; code: string }, ack: Ack<SampleRunDTO>) => void;
+  "match:submit": (p: { matchId: string; code: string }, ack: Ack<SubmissionDTO>) => void;
+  "match:forfeit": (matchId: string, ack: Ack<null>) => void;
+  "anticheat:events": (p: { matchId: string; events: AntiCheatEventDTO[] }) => void;
+}
+
+export interface ServerToClientEvents {
+  "queue:status": (s: QueueStatusDTO) => void;
+  "match:found": (p: { matchId: string }) => void;
+  "match:opponent": (s: OpponentStatusDTO) => void;
+  "match:submission": (s: SubmissionDTO) => void;
+  "match:end": (r: MatchResultDTO) => void;
+  "match:notice": (p: { message: string }) => void;
+  "session:replaced": () => void;
+}
