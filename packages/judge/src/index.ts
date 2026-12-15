@@ -3,6 +3,7 @@ export * from "./docker";
 export * from "./judge0";
 export * from "./grade";
 export * from "./semaphore";
+export * from "./validate";
 
 import type { Executor } from "./types";
 import { DockerExecutor } from "./docker";

@@ -23,7 +23,8 @@
   },
   "dependencies": {
     "@codeza/judge": "*",
-    "@prisma/client": "6.19.3"
+    "@prisma/client": "6.19.3",
+    "@codeza/problems": "*"
   },
   "devDependencies": {
     "dotenv-cli": "^8.0.0",

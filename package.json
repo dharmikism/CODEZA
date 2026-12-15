@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "problems"
   ],
   "scripts": {
     "dev": "concurrently -n web,rt -c cyan,magenta \"npm run dev -w @codeza/web\" \"npm run dev -w @codeza/realtime\"",
