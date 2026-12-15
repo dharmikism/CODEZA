@@ -9,6 +9,10 @@ import coinWays from "./coin-ways/index";
 import shortestRoute from "./shortest-route/index";
 import inversionCount from "./inversion-count/index";
 import longestClimb from "./longest-climb/index";
+import signalPeaks from "./signal-peaks/index";
+import cheapestNetwork from "./cheapest-network/index";
+import gigPlanner from "./gig-planner/index";
+import taskOrder from "./task-order/index";
 
 export const PROBLEMS: ProblemSpec[] = [
   balancedPairs,
@@ -21,5 +25,9 @@ export const PROBLEMS: ProblemSpec[] = [
   shortestRoute,
   inversionCount,
   longestClimb,
+  signalPeaks,
+  cheapestNetwork,
+  gigPlanner,
+  taskOrder,
 ];
 export * from "./types";

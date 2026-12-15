@@ -20,7 +20,7 @@
 git clone https://github.com/dharmikism/CODEZA.git codeza
 cd codeza
 npm install
-npm run setup                 # .env from .env.example, Postgres up, sandbox image, migrate, seed 10 problems
+npm run setup                 # .env from .env.example, Postgres up, sandbox image, migrate, seed 14 problems
 npm run dev                   # web on :3000, realtime on :4000
 ```
 
@@ -113,7 +113,7 @@ packages/
   shared/         Glicko-2, tiers, winner rules, socket event types (used by both apps)
   db/             Prisma schema, client, seed script
   judge/          Executor interface, Docker + Judge0 executors, grader, problem validator
-problems/         10 seed problems: statement, Python reference, TS oracle + test generator
+problems/         14 seed problems: statement, Python reference, TS oracle + test generator
 runner/           Sandbox image (Dockerfile + harness.py)
 scripts/          End-to-end tests (sockets, browser, edge cases)
 ```

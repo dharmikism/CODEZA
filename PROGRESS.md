@@ -17,7 +17,7 @@ Built overnight on 2026-12-16 from the approved architecture proposal.
 - [x] Monorepo with npm workspaces, docker-compose Postgres, Prisma schema (designed for player-written problems)
 - [x] Sandbox runner image and harness: CPU, memory, output, pid and network limits; 12/12 self-test cases pass
 - [x] Judge package: `Executor` interface, `DockerExecutor`, `Judge0Executor`, grader that never leaks hidden tests, `validateProblem()`
-- [x] 10 seed problems (difficulty 1–4) with generated hidden and large tests, an independent TypeScript oracle, and Python reference solutions validated in the sandbox
+- [x] 14 seed problems (difficulty 1–5) with generated hidden and large tests, an independent TypeScript oracle, and Python reference solutions validated in the sandbox
 - [x] Glicko-2 rating, Z–A tiers from the conservative rating, unit tested
 - [x] Realtime server:
   - socket auth
@@ -71,3 +71,5 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] Unit tests for the web app's redirect guard and rate limiter
 - [x] /admin/integrity: anti-cheat review queue across matches (flagged players, most suspicious first), for usernames in ADMIN_USERNAMES; 404 for everyone else
 - [x] Rematch: either player asks from the result dialog, the other accepts within 60 s, and both move into a new rated match on a different problem. Declining, leaving or queueing again cancels it. Unit-tested offer book; edge and browser e2e cover accept, decline, expiry and leaving.
+- [x] 4 new problems: Signal Peaks (1), Cheapest Network (4), Gig Planner (5), Task Order (5). Difficulty 5 existed in the top matchmaking band but had no problems. Checked against wrong and quadratic solutions in the sandbox.
+- [x] Problem picker prefers problems neither player has seen, then the ones seen longest ago, so a rematch never repeats the last problem while there is an alternative

@@ -23,6 +23,7 @@ import {
 import { env } from "./env";
 import { UserError } from "./errors";
 import type { QueueEntry } from "./matchmaking";
+import { pickFreshest } from "./problemPick";
 
 type Emit = <E extends keyof ServerToClientEvents>(userId: string, event: E, ...args: Parameters<ServerToClientEvents[E]>) => void;
 
@@ -182,20 +183,13 @@ export class MatchManager {
     const recent = await prisma.matchPlayer.findMany({
       where: { userId: { in: players.map((p) => p.userId) } },
       orderBy: { match: { startedAt: "desc" } },
-      take: 12,
+      take: 60,
       select: { problemId: true },
     });
-    const seen = new Set(recent.map((r) => r.problemId));
     const all = await prisma.problem.findMany({ where: { status: "ACCEPTED" }, select: { id: true, difficulty: true } });
     if (all.length === 0) throw new Error("No problems in the database. Run `npm run db:seed`.");
-    const tiers = [
-      all.filter((p) => band.includes(p.difficulty) && !seen.has(p.id)),
-      all.filter((p) => !seen.has(p.id)),
-      all.filter((p) => band.includes(p.difficulty)),
-      all,
-    ];
-    const pool = tiers.find((t) => t.length > 0)!;
-    const choice = pool[Math.floor(Math.random() * pool.length)];
+    const inBand = all.filter((p) => band.includes(p.difficulty));
+    const choice = pickFreshest(inBand.length > 0 ? inBand : all, recent.map((r) => r.problemId));
     return this.loadProblem(choice.id);
   }
 
