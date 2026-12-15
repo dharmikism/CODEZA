@@ -6,6 +6,7 @@ import type { Ack, ClientToServerEvents, ServerToClientEvents } from "@codeza/sh
 import { verifySocketToken, type SocketUser } from "./auth";
 import { Matchmaker } from "./matchmaking";
 import { MatchManager } from "./matches";
+import { DockerExecutor } from "@codeza/judge";
 import { UserError } from "./errors";
 
 interface SocketData {
@@ -164,6 +165,11 @@ async function main() {
   // REALTIME_RECOVER=0 lets a second instance (e.g. the edge-case test server) share the database
   // without aborting matches that belong to the main server.
   if (process.env.REALTIME_RECOVER !== "0") await matches.recoverOnStartup();
+  if (process.env.JUDGE_EXECUTOR !== "judge0") {
+    const problem = await new DockerExecutor().preflight();
+    if (problem) console.warn(`\n[judge] ⚠  ${problem}\n`);
+    else console.log("[judge] sandbox image found");
+  }
   matchmaker.start();
   httpServer.listen(env.port, () => {
     console.log(`[realtime] listening on :${env.port} (web origin ${env.webOrigin.join(", ")})`);

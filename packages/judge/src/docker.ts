@@ -33,6 +33,21 @@ export class DockerExecutor implements Executor {
     return this.sem.pending;
   }
 
+  /** Checks that Docker answers and the runner image exists. Returns a fix-it message, or null if all is well. */
+  preflight(): Promise<string | null> {
+    return new Promise((resolve) => {
+      const child = spawn(this.docker, ["image", "inspect", "--format", "{{.Id}}", this.image], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+      let err = "";
+      child.stderr.setEncoding("utf8").on("data", (d: string) => (err += d));
+      child.on("error", () => resolve("The docker CLI was not found. Install Docker Desktop and make sure `docker` is on PATH."));
+      child.on("close", (code) => {
+        if (code === 0) return resolve(null);
+        if (!/no such image/i.test(err) && /daemon|pipe|connect/i.test(err)) return resolve("Docker is not running. Start Docker Desktop; submissions will fail until then.");
+        resolve(`Sandbox image ${this.image} is missing. Run: npm run runner:build`);
+      });
+    });
+  }
+
   run(job: JudgeJob): Promise<JudgeResult> {
     return this.sem.use(() => this.runNow(job));
   }
