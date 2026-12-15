@@ -21,6 +21,8 @@ import {
 import { TierBadge } from "@/components/TierBadge";
 import { call, getSocket, useSocketConnected, type CodezaSocket } from "@/lib/socket";
 import { useAntiCheat } from "@/lib/useAntiCheat";
+import { errorLocation, lineRefs } from "@/lib/pyErrors";
+import { playMatchFound, unlockSound } from "@/lib/sound";
 import { ResultOverlay, rematchClosedText } from "./ResultOverlay";
 
 const Editor = dynamic(() => import("@monaco-editor/react").then((m) => m.default), {
@@ -44,6 +46,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   /** Initial editor text. After mount Monaco owns the content (uncontrolled); codeRef mirrors it. */
   const [initialCode, setInitialCode] = useState<string | null>(null);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
   const [run, setRun] = useState<SampleRunDTO | null>(null);
   const [panel, setPanel] = useState<Panel>("run");
   /** Narrow windows (e.g. two side by side) show one pane at a time. */
@@ -75,6 +78,40 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 4000);
   }, [announce]);
 
+  /** Underlines the line a Python error points at (or clears the mark when there is none). */
+  const markError = useCallback((text: string | null | undefined) => {
+    const ed = editorRef.current;
+    const monaco = monacoRef.current;
+    const model = ed?.getModel();
+    if (!ed || !monaco || !model) return;
+    const loc = errorLocation(text, model.getLineCount());
+    monaco.editor.setModelMarkers(
+      model,
+      "codeza",
+      loc
+        ? [{
+            severity: monaco.MarkerSeverity.Error,
+            message: loc.message,
+            startLineNumber: loc.line,
+            startColumn: model.getLineFirstNonWhitespaceColumn(loc.line) || 1,
+            endLineNumber: loc.line,
+            endColumn: model.getLineMaxColumn(loc.line),
+          }]
+        : [],
+    );
+  }, []);
+
+  const jumpToLine = useCallback((line: number) => {
+    const ed = editorRef.current;
+    const model = ed?.getModel();
+    if (!ed || !model) return;
+    const n = Math.max(1, Math.min(line, model.getLineCount()));
+    setNarrowView("code");
+    ed.revealLineInCenter(n);
+    ed.setPosition({ lineNumber: n, column: model.getLineFirstNonWhitespaceColumn(n) || 1 });
+    ed.focus();
+  }, []);
+
   // Connect, join (and re-join after every reconnect), subscribe to match events.
   useEffect(() => {
     const s = getSocket();
@@ -101,6 +138,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     const onSubmission = (sub: SubmissionDTO) => {
       setSubs((xs) => (xs.some((x) => x.id === sub.id) ? xs.map((x) => (x.id === sub.id ? sub : x)) : [...xs, sub]));
       setPanel("subs");
+      if (sub.verdict === "COMPILE_ERROR") markError(sub.message);
       if (FINAL_VERDICTS.includes(sub.verdict)) {
         announce(`Your submission: ${VERDICT_LABEL[sub.verdict]}, ${sub.passed} of ${sub.total} tests passed.`);
       }
@@ -120,7 +158,9 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     };
     // A new match for this player (a rematch, or a live match while viewing an old one): go there.
     const onFound = ({ matchId: next }: { matchId: string }) => {
-      if (next !== matchId) router.push(`/match/${next}`);
+      if (next === matchId) return;
+      playMatchFound();
+      router.push(`/match/${next}`);
     };
 
     if (s.connected) join();
@@ -141,7 +181,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       s.off("match:rematch", onRematch);
       s.off("match:found", onFound);
     };
-  }, [matchId, notify, announce, router]);
+  }, [matchId, notify, announce, router, markError]);
 
   // Announce what the opponent does (not typing activity: too chatty).
   const prevOpp = useRef<OpponentStatusDTO | null>(null);
@@ -187,28 +227,34 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     if (!socket || !live || busy) return;
     setBusy("run");
     setPanel("run");
+    markError(null);
     try {
-      setRun(await call<SampleRunDTO>((ack) => socket.emit("match:run", { matchId, code: codeRef.current }, ack), 60_000));
+      const r = await call<SampleRunDTO>((ack) => socket.emit("match:run", { matchId, code: codeRef.current }, ack), 60_000);
+      setRun(r);
+      markError(r.compileError ?? r.tests.find((t) => t.verdict === "RUNTIME_ERROR")?.stderr);
     } catch (e) {
       notify((e as Error).message);
     } finally {
       setBusy(null);
     }
-  }, [socket, live, busy, matchId, notify]);
+  }, [socket, live, busy, matchId, notify, markError]);
 
   const runCustom = useCallback(async () => {
     if (!socket || !live || busy || !state) return;
     setBusy("custom");
     setPanel("custom");
     const input = customInput ?? state.problem.samples[0]?.input ?? "";
+    markError(null);
     try {
-      setCustomRun(await call<SampleRunDTO>((ack) => socket.emit("match:run", { matchId, code: codeRef.current, input }, ack), 60_000));
+      const r = await call<SampleRunDTO>((ack) => socket.emit("match:run", { matchId, code: codeRef.current, input }, ack), 60_000);
+      setCustomRun(r);
+      markError(r.compileError ?? r.tests.find((t) => t.verdict === "RUNTIME_ERROR")?.stderr);
     } catch (e) {
       notify((e as Error).message);
     } finally {
       setBusy(null);
     }
-  }, [socket, live, busy, state, customInput, matchId, notify]);
+  }, [socket, live, busy, state, customInput, matchId, notify, markError]);
 
   const pending = subs.some((s) => s.verdict === "QUEUED" || s.verdict === "RUNNING");
   const solved = subs.some((s) => s.verdict === "ACCEPTED");
@@ -218,6 +264,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     if (!socket || !live || busy || pending || solved) return;
     setBusy("submit");
     setPanel("subs");
+    markError(null);
     try {
       const sub = await call<SubmissionDTO>((ack) => socket.emit("match:submit", { matchId, code: codeRef.current }, ack));
       setSubs((xs) => (xs.some((x) => x.id === sub.id) ? xs : [...xs, sub]));
@@ -251,6 +298,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   const onMount = useCallback<OnMount>(
     (ed, monaco) => {
       editorRef.current = ed;
+      monacoRef.current = monaco;
       // Monaco handles Ctrl+Enter itself, so the window listener never sees it while typing.
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => void actions.current.runSamples());
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => void actions.current.submit());
@@ -291,6 +339,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
 
   const requestRematch = useCallback(async () => {
     if (!socket) return;
+    unlockSound();
     try {
       setRematch(await call<RematchStatusDTO>((ack) => socket.emit("match:rematch", matchId, ack)));
     } catch (e) {
@@ -425,6 +474,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
             customRun={customRun}
             onRunCustom={runCustom}
             sampleCount={state.problem.samples.length}
+            onJump={jumpToLine}
           />
         </section>
       </div>
@@ -648,6 +698,7 @@ function OutputPanel(props: {
   onRunCustom: () => void;
   /** Tests 1..sampleCount are the visible examples (judging runs them first). */
   sampleCount: number;
+  onJump: (line: number) => void;
 }) {
   const { panel, setPanel, run, subs } = props;
   const failedLabel = (n: number) => (n <= props.sampleCount ? `failed on example ${n}` : `failed on hidden test ${n - props.sampleCount}`);
@@ -676,7 +727,7 @@ function OutputPanel(props: {
           ) : !run ? (
             <p className="text-sm text-faint">Run your code against the examples. Sample runs are free and don&apos;t count as submissions.</p>
           ) : run.compileError ? (
-            <pre className="font-mono text-sm whitespace-pre-wrap text-bad">{run.compileError}</pre>
+            <pre className="font-mono text-sm whitespace-pre-wrap text-bad"><ErrorText text={run.compileError} onJump={props.onJump} /></pre>
           ) : (
             <div className="space-y-3">
               {run.tests.map((t) => (
@@ -692,7 +743,9 @@ function OutputPanel(props: {
                     <IOBlock label="Expected" text={t.expected} />
                   </div>
                   {t.stderr && t.verdict !== "ACCEPTED" && (
-                    <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-[#1d1214] p-2 font-mono text-xs whitespace-pre-wrap text-bad/90">{t.stderr}</pre>
+                    <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-[#1d1214] p-2 font-mono text-xs whitespace-pre-wrap text-bad/90">
+                      <ErrorText text={t.stderr} onJump={props.onJump} />
+                    </pre>
                   )}
                 </div>
               ))}
@@ -714,7 +767,11 @@ function OutputPanel(props: {
                   </td>
                   <td className="py-2 pr-3 text-xs text-muted">
                     {s.failedTest && s.verdict !== "ACCEPTED" && s.verdict !== "COMPILE_ERROR" && s.verdict !== "INTERNAL_ERROR" ? failedLabel(s.failedTest) : ""}
-                    {s.message && <span className="ml-1 font-mono text-bad/90">{s.message}</span>}
+                    {s.message && (
+                      <span className="ml-1 font-mono text-bad/90">
+                        <ErrorText text={s.message} onJump={props.onJump} />
+                      </span>
+                    )}
                   </td>
                   <td className="py-2 text-right font-mono text-xs text-faint">
                     {s.runtimeMs !== undefined && s.verdict === "ACCEPTED" ? `${s.runtimeMs} ms max · ` : ""}
@@ -737,6 +794,7 @@ function CustomRun(props: {
   setCustomInput: (s: string) => void;
   customRun: SampleRunDTO | null;
   onRunCustom: () => void;
+  onJump: (line: number) => void;
 }) {
   const r = props.customRun;
   const t = r?.tests[0];
@@ -764,7 +822,7 @@ function CustomRun(props: {
         ) : !r ? (
           <p className="text-sm text-faint">Try your code on any input. Nothing is checked or recorded.</p>
         ) : r.compileError ? (
-          <pre className="font-mono text-sm whitespace-pre-wrap text-bad">{r.compileError}</pre>
+          <pre className="font-mono text-sm whitespace-pre-wrap text-bad"><ErrorText text={r.compileError} onJump={props.onJump} /></pre>
         ) : t ? (
           <>
             <p className="mb-1.5 text-sm">
@@ -774,11 +832,36 @@ function CustomRun(props: {
             </p>
             <IOBlock label="Output" text={t.stdout} />
             {t.stderr && (
-              <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-[#1d1214] p-2 font-mono text-xs whitespace-pre-wrap text-bad/90">{t.stderr}</pre>
+              <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-[#1d1214] p-2 font-mono text-xs whitespace-pre-wrap text-bad/90">
+                <ErrorText text={t.stderr} onJump={props.onJump} />
+              </pre>
             )}
           </>
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** Error text where each reference to a line of the player's code jumps to it in the editor. */
+function ErrorText({ text, onJump }: { text: string; onJump: (line: number) => void }) {
+  return (
+    <>
+      {lineRefs(text).map((seg, i) =>
+        typeof seg === "string" ? (
+          seg
+        ) : (
+          <button
+            key={i}
+            type="button"
+            onClick={() => onJump(seg.line)}
+            title={`Go to line ${seg.line}`}
+            className="underline decoration-dotted underline-offset-2 hover:text-ink"
+          >
+            {seg.text}
+          </button>
+        ),
+      )}
+    </>
   );
 }

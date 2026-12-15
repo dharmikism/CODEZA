@@ -73,3 +73,5 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] Rematch: either player asks from the result dialog, the other accepts within 60 s, and both move into a new rated match on a different problem. Declining, leaving or queueing again cancels it. Unit-tested offer book; edge and browser e2e cover accept, decline, expiry and leaving.
 - [x] 4 new problems: Signal Peaks (1), Cheapest Network (4), Gig Planner (5), Task Order (5). Difficulty 5 existed in the top matchmaking band but had no problems. Checked against wrong and quadratic solutions in the sandbox.
 - [x] Problem picker prefers problems neither player has seen, then the ones seen longest ago, so a rematch never repeats the last problem while there is an alternative
+- [x] Python errors point at your code: a failing sample or custom run (or a compile error on submit) underlines the line in the editor, and every "line N" in the error output jumps there. Covered by unit tests and the browser e2e.
+- [x] A short chime when a match is found (queue or rematch), for players who switch tabs while waiting; toggle on the play page

@@ -110,6 +110,21 @@ async function main() {
     if (!bSaid.includes("Your submission: Wrong answer")) throw new Error(`B's live region: ${bSaid}`);
     ok("screen-reader live region announces both submissions");
 
+    // B runs code that crashes on line 3: the editor marks that line, and the traceback's "line 3" jumps there.
+    await setCode(b, "import sys\nn = len(sys.stdin.read())\nprint(n // 0)\n");
+    await b.click('button:has-text("Run samples")');
+    await b.waitForSelector('button[title="Go to line 3"]', { timeout: 60_000 });
+    const markers = (await b.evaluate(
+      `window.monaco.editor.getModelMarkers({ owner: "codeza" }).map(function (m) { return m.startLineNumber + ":" + m.message; })`,
+    )) as string[];
+    if (markers.length !== 1 || !markers[0].startsWith("3:ZeroDivisionError")) throw new Error(`editor markers: ${JSON.stringify(markers)}`);
+    await b.evaluate(`window.monaco.editor.getEditors()[0].setPosition({ lineNumber: 1, column: 1 })`);
+    await b.locator('button[title="Go to line 3"]').first().click();
+    const cursorLine = await b.evaluate(`window.monaco.editor.getEditors()[0].getPosition().lineNumber`);
+    if (cursorLine !== 3) throw new Error(`clicking "line 3" put the cursor on line ${cursorLine}`);
+    ok("a runtime error is marked on its line in the editor, and the traceback links to it");
+    await shot(b, "b-runtime-error");
+
     // A types something to trigger "typing" for B, then runs samples with the reference.
     await a.click(".monaco-editor");
     await a.keyboard.type("# thinking");

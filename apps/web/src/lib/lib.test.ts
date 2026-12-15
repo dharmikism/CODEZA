@@ -61,6 +61,40 @@ test("isAdmin matches listed usernames only, case-insensitively", async () => {
   assert.equal(isAdmin(null, "alice"), false);
 });
 
+test("errorLocation finds the failing line of a compile error or a traceback", async () => {
+  const { errorLocation } = await import("./pyErrors");
+  assert.deepEqual(errorLocation("SyntaxError: '(' was never closed (line 3)"), { line: 3, message: "SyntaxError: '(' was never closed" });
+  assert.deepEqual(errorLocation("IndentationError: expected an indented block (line 40)", 12), {
+    line: 12,
+    message: "IndentationError: expected an indented block",
+  });
+  const tb = [
+    "Traceback (most recent call last):",
+    '  File "/work/solution.py", line 9, in <module>',
+    "    main()",
+    '  File "/work/solution.py", line 6, in main',
+    "    print(a // b)",
+    "          ~~^^~~",
+    '  File "/usr/local/lib/python3.12/fractions.py", line 99, in __floordiv__',
+    "ZeroDivisionError: integer division or modulo by zero",
+    "",
+  ].join("\n");
+  assert.deepEqual(errorLocation(tb), { line: 6, message: "ZeroDivisionError: integer division or modulo by zero" });
+  assert.equal(errorLocation("debug: 42\n"), null); // stderr prints without a traceback
+  assert.equal(errorLocation(null), null);
+});
+
+test("lineRefs turns references to the player's lines into links", async () => {
+  const { lineRefs } = await import("./pyErrors");
+  assert.deepEqual(lineRefs('  File "/work/solution.py", line 6, in main\nValueError'), [
+    '  File "/work/solution.py", ',
+    { line: 6, text: "line 6" },
+    ", in main\nValueError",
+  ]);
+  assert.deepEqual(lineRefs("SyntaxError: invalid syntax (line 2)"), ["SyntaxError: invalid syntax (", { line: 2, text: "line 2" }, ")"]);
+  assert.deepEqual(lineRefs('File "/usr/lib/x.py", line 3'), ['File "/usr/lib/x.py", line 3']);
+});
+
 test("integrity: counts pastes, inserts, tab switches and time away", async () => {
   const { integrity } = await import("./integrity");
   const t0 = Date.UTC(2026, 0, 1);

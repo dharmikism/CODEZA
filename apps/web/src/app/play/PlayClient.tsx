@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { QueueStatusDTO } from "@codeza/shared";
 import { call, getSocket, useSocketConnected, type CodezaSocket } from "@/lib/socket";
+import { playMatchFound, setSoundEnabled, soundEnabled, unlockSound } from "@/lib/sound";
 
 export function PlayClient() {
   const router = useRouter();
@@ -12,6 +13,8 @@ export function PlayClient() {
   const [status, setStatus] = useState<QueueStatusDTO>({ state: "idle" });
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [sound, setSound] = useState(true);
+  useEffect(() => setSound(soundEnabled()), []);
   const matched = useRef(false);
   const searching = useRef(false);
   searching.current = status.state === "searching";
@@ -22,6 +25,7 @@ export function PlayClient() {
     const onFound = ({ matchId }: { matchId: string }) => {
       matched.current = true;
       document.title = "⚔️ Match found! · Codeza";
+      playMatchFound();
       router.push(`/match/${matchId}`);
     };
     const onStatus = (q: QueueStatusDTO) => setStatus(q);
@@ -38,6 +42,7 @@ export function PlayClient() {
 
   async function join() {
     if (!socket) return;
+    unlockSound(); // inside the click, so the chime may play later
     setError(null);
     try {
       setStatus(await call<QueueStatusDTO>((ack) => socket.emit("queue:join", ack)));
@@ -95,6 +100,19 @@ export function PlayClient() {
           </>
         )}
         {error && <p className="mt-4 text-sm text-bad">{error}</p>}
+        <button
+          type="button"
+          aria-pressed={sound}
+          onClick={() => {
+            setSoundEnabled(!sound);
+            setSound(!sound);
+            if (!sound) unlockSound();
+          }}
+          className="mt-6 text-xs text-faint hover:text-ink"
+          title="Plays a short chime when an opponent is found"
+        >
+          Sound when a match is found: {sound ? "on" : "off"}
+        </button>
         {!connected && socket && (
           <p className="mt-4 text-xs text-faint">Can&apos;t reach the match server. Is `npm run dev` running?</p>
         )}
