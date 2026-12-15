@@ -25,7 +25,8 @@
     "e2e": "npm run e2e -w @codeza/scripts",
     "e2e:ui": "npm run e2e:ui -w @codeza/scripts",
     "e2e:edge": "npm run e2e:edge -w @codeza/scripts",
-    "env:init": "node -e \"require('fs').existsSync('.env')||require('fs').copyFileSync('.env.example','.env')\""
+    "env:init": "node -e \"require('fs').existsSync('.env')||require('fs').copyFileSync('.env.example','.env')\"",
+    "load": "npm run load -w @codeza/scripts --"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

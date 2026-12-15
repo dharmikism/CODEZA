@@ -55,6 +55,7 @@ npm run e2e              # headless 2-player match over sockets (needs `npm run 
 npm run e2e:ui           # real browser, 2 windows, full match + screenshots (needs `npm run dev`;
                          # first time: npx playwright install chromium)
 npm run e2e:edge         # forfeit, disconnect, timeout draw, tie window (starts its own short-timer server)
+npm run load -- 8        # 8 concurrent matches / 16 bots against the running realtime server
 ```
 
 ## How it works

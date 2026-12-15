@@ -61,3 +61,4 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] Narrow windows (two side by side): Problem / Code tabs below 768 px instead of a collapsed editor
 - [x] Design doc for player-written problems: docs/authored-mode.md
 - [x] Realtime server checks Docker and the sandbox image at startup and prints the fix
+- [x] Load test (`npm run load -- N`): 8 concurrent matches / 16 players pair correctly and all resolve
