@@ -50,5 +50,19 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:4000/health && break; sleep 1; done
           npm run e2e
           npm run e2e:edge
+      - name: Browser end-to-end match (two browser contexts)
+        run: |
+          npm run start -w @codeza/web > web.log 2>&1 &
+          npx playwright install --with-deps chromium
+          for i in $(seq 1 30); do curl -sf -o /dev/null localhost:3000 && break; sleep 1; done
+          SCREENSHOT_DIR=screenshots npm run e2e:ui
       - if: failure()
-        run: cat realtime.log || true
+        run: |
+          cat realtime.log || true
+          cat web.log || true
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/
+          if-no-files-found: ignore

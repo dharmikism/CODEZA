@@ -21,10 +21,11 @@
     "judge:selftest": "npm run selftest -w @codeza/judge",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "setup": "npm run db:up && npm run runner:build && npm run migrate:deploy -w @codeza/db && npm run db:seed",
+    "setup": "npm run env:init && npm run db:up && npm run runner:build && npm run migrate:deploy -w @codeza/db && npm run db:seed",
     "e2e": "npm run e2e -w @codeza/scripts",
     "e2e:ui": "npm run e2e:ui -w @codeza/scripts",
-    "e2e:edge": "npm run e2e:edge -w @codeza/scripts"
+    "e2e:edge": "npm run e2e:edge -w @codeza/scripts",
+    "env:init": "node -e \"require('fs').existsSync('.env')||require('fs').copyFileSync('.env.example','.env')\""
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

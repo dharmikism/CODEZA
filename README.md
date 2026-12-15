@@ -19,9 +19,8 @@
 ```bash
 git clone https://github.com/dharmikism/CODEZA.git codeza
 cd codeza
-cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
 npm install
-npm run setup                 # Postgres up, sandbox image build, migrate, seed 10 problems
+npm run setup                 # .env from .env.example, Postgres up, sandbox image, migrate, seed 10 problems
 npm run dev                   # web on :3000, realtime on :4000
 ```
 
