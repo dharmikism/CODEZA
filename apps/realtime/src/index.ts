@@ -2,11 +2,12 @@ import { env } from "./env";
 import { createServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import { prisma } from "@codeza/db";
-import { effectiveRd, type Ack, type ClientToServerEvents, type ServerToClientEvents } from "@codeza/shared";
+import { effectiveRd, tierOf, type Ack, type ClientToServerEvents, type ServerToClientEvents } from "@codeza/shared";
 import { verifySocketToken, type SocketUser } from "./auth";
 import { Matchmaker } from "./matchmaking";
 import { MatchManager } from "./matches";
 import { RematchBook } from "./rematch";
+import { ChallengeBook } from "./challenge";
 import type { QueueEntry } from "./matchmaking";
 import { DockerExecutor } from "@codeza/judge";
 import { UserError } from "./errors";
@@ -49,9 +50,18 @@ function entryFor(u: { id: string; username: string; rating: number; rd: number;
   return { userId: u.id, username: u.username, rating: u.rating, rd: effectiveRd(u), volatility: u.volatility, joinedAt: Date.now() };
 }
 
+const challenges = new ChallengeBook((userId, status) => io.to(userRoom(userId)).emit("challenge:status", status), env.challengeTtlMs);
+
+/** Every way into a match (queue, rematch, challenge) goes through here. Emits match:found to both. */
+async function startMatch(a: QueueEntry, b: QueueEntry) {
+  const matchId = await matches.create(a, b);
+  for (const p of [a, b]) challenges.closeFor(p.userId, "started");
+  return matchId;
+}
+
 const matchmaker = new Matchmaker(
   async (a, b) => {
-    await matches.create(a, b);
+    await startMatch(a, b);
   },
   (userId, status) => io.to(userRoom(userId)).emit("queue:status", status),
 );
@@ -149,7 +159,7 @@ io.on("connection", (socket: ClientSocket) => {
       const users = await prisma.user.findMany({ where: { id: { in: players } } });
       if (users.length !== 2) throw unavailable();
       try {
-        await matches.create(entryFor(users[0]), entryFor(users[1])); // emits match:found to both
+        await startMatch(entryFor(users[0]), entryFor(users[1]));
       } catch (e) {
         console.error("[rematch] could not start", e);
         throw unavailable();
@@ -164,6 +174,62 @@ io.on("connection", (socket: ClientSocket) => {
   socket.on("match:rematch-decline", (matchId) => {
     if (typeof matchId === "string") rematches.closeBy(matchId, user.id, "declined");
   });
+
+  socket.on("challenge:create", (ack) =>
+    handle(ack, () => {
+      if (matches.activeMatchOf(user.id)) throw new UserError("You are already in a match");
+      return challenges.create(user.id);
+    }),
+  );
+
+  socket.on("challenge:cancel", () => challenges.closeFor(user.id, "cancelled"));
+
+  socket.on("challenge:peek", (code, ack) =>
+    handle(ack, async () => {
+      const c = typeof code === "string" ? challenges.get(code) : null;
+      if (!c) throw new UserError("This challenge has expired or was cancelled");
+      const from = await prisma.user.findUnique({ where: { id: c.from } });
+      if (!from) throw new UserError("This challenge has expired or was cancelled");
+      return {
+        code: c.code,
+        from: from.username,
+        rating: Math.round(from.rating),
+        tier: tierOf(from.rating, effectiveRd(from)),
+        expiresAt: c.expiresAt,
+        own: c.from === user.id,
+      };
+    }),
+  );
+
+  socket.on("challenge:accept", (code, ack) =>
+    handle(ack, async () => {
+      if (typeof code !== "string") throw new UserError("Bad challenge code");
+      if (matches.activeMatchOf(user.id)) throw new UserError("You are already in a match");
+      if (matchmaker.isPairing(user.id)) throw new UserError("Your match is starting…");
+      const c = challenges.get(code);
+      if (c && c.from !== user.id && (matches.activeMatchOf(c.from) || matchmaker.isPairing(c.from))) {
+        challenges.closeFor(c.from, "started");
+        throw new UserError("They just started another match");
+      }
+      const { from } = challenges.take(code, user.id);
+      const players = [from, user.id];
+      for (const id of players) {
+        matchmaker.leave(id);
+        rematches.closeAllFor(id, "left");
+      }
+      const users = await prisma.user.findMany({ where: { id: { in: players } } });
+      if (users.length !== 2) throw new UserError("This challenge has expired or was cancelled");
+      let matchId: string;
+      try {
+        matchId = await startMatch(entryFor(users[0]), entryFor(users[1]));
+      } catch (e) {
+        console.error("[challenge] could not start", e);
+        throw new UserError("Could not start the match. Ask for a new link.");
+      }
+      for (const id of players) io.to(userRoom(id)).emit("queue:status", { state: "idle" });
+      return { matchId };
+    }),
+  );
 
   socket.on("match:activity", (p) => {
     if (p && typeof p.matchId === "string") matches.activity(user.id, p.matchId, !!p.typing);
@@ -204,6 +270,7 @@ io.on("connection", (socket: ClientSocket) => {
     if (remaining.length === 0) {
       matchmaker.leave(user.id);
       rematches.closeAllFor(user.id, "left");
+      challenges.closeFor(user.id, "cancelled");
     }
   });
 });

@@ -133,6 +133,29 @@ export interface RematchStatusDTO {
 
 export type Ack<T> = (res: { ok: true; data: T } | { ok: false; error: string }) => void;
 
+/**
+ * A challenge link: one player shares it, whoever opens it can start a rated match with them.
+ * Only the creator receives these.
+ */
+export interface ChallengeDTO {
+  code: string;
+  state: "open" | "closed";
+  /** Epoch ms when an open link stops working. */
+  expiresAt: number;
+  reason?: "cancelled" | "expired" | "started";
+}
+
+/** What someone opening a challenge link sees before accepting. */
+export interface ChallengeInfoDTO {
+  code: string;
+  from: string;
+  rating: number;
+  tier: string;
+  expiresAt: number;
+  /** True when the viewer created this challenge. */
+  own: boolean;
+}
+
 export interface ClientToServerEvents {
   "queue:join": (ack: Ack<QueueStatusDTO>) => void;
   "queue:leave": (ack: Ack<QueueStatusDTO>) => void;
@@ -150,6 +173,13 @@ export interface ClientToServerEvents {
   /** Decline an offer, or withdraw your own. */
   "match:rematch-decline": (matchId: string) => void;
   "anticheat:events": (p: { matchId: string; events: AntiCheatEventDTO[] }) => void;
+  /** Create a challenge link (replaces your previous one). */
+  "challenge:create": (ack: Ack<ChallengeDTO>) => void;
+  "challenge:cancel": () => void;
+  /** Who sent this challenge, before accepting it. */
+  "challenge:peek": (code: string, ack: Ack<ChallengeInfoDTO>) => void;
+  /** Accept: starts a rated match; both players get match:found. */
+  "challenge:accept": (code: string, ack: Ack<{ matchId: string }>) => void;
 }
 
 export interface ServerToClientEvents {
@@ -160,5 +190,6 @@ export interface ServerToClientEvents {
   "match:end": (r: MatchResultDTO) => void;
   "match:notice": (p: { message: string }) => void;
   "match:rematch": (s: RematchStatusDTO) => void;
+  "challenge:status": (s: ChallengeDTO) => void;
   "session:replaced": () => void;
 }

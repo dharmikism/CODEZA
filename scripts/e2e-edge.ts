@@ -7,7 +7,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { MatchResultDTO, MatchStateDTO, RematchStatusDTO, SubmissionDTO } from "@codeza/shared";
+import type { ChallengeDTO, ChallengeInfoDTO, MatchResultDTO, MatchStateDTO, RematchStatusDTO, SubmissionDTO } from "@codeza/shared";
 import { bot, call, check, cleanupBots, connect, once, prisma, sleep, type BotSocket } from "./lib";
 
 const PORT = 4100;
@@ -15,12 +15,13 @@ const URL = `http://localhost:${PORT}`;
 const DURATION_SEC = 8;
 const GRACE_SEC = 3;
 const REMATCH_SEC = 4;
+const CHALLENGE_SEC = 3;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 async function startServer(): Promise<ChildProcess> {
   const child = spawn(process.execPath, ["--import", "tsx", "apps/realtime/src/index.ts"], {
     cwd: root,
-    env: { ...process.env, REALTIME_PORT: String(PORT), MATCH_DURATION_SEC: String(DURATION_SEC), RECONNECT_GRACE_SEC: String(GRACE_SEC), REMATCH_WINDOW_SEC: String(REMATCH_SEC), REALTIME_RECOVER: "0" },
+    env: { ...process.env, REALTIME_PORT: String(PORT), MATCH_DURATION_SEC: String(DURATION_SEC), RECONNECT_GRACE_SEC: String(GRACE_SEC), REMATCH_WINDOW_SEC: String(REMATCH_SEC), CHALLENGE_TTL_MIN: String(CHALLENGE_SEC / 60), REALTIME_RECOVER: "0" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stdout!.on("data", (d) => process.env.VERBOSE && process.stdout.write(`  [server] ${d}`));
@@ -224,6 +225,77 @@ async function rematchLeft() {
   close(q.sa, q.sb);
 }
 
+const refused = (p: Promise<unknown>) => p.then(() => "ok", (e: Error) => e.message);
+
+async function challengeAccepted() {
+  console.log("\n— challenge link: a friend accepts");
+  const tag = Date.now().toString(36).slice(-4);
+  const [a, b, c] = await Promise.all([bot(`edge_ca_${tag}`), bot(`edge_cb_${tag}`), bot(`edge_cc_${tag}`)]);
+  const [sa, sb, sc] = await Promise.all([connect(URL, a), connect(URL, b), connect(URL, c)]);
+  const link = await call<ChallengeDTO>((ack) => sa.emit("challenge:create", ack as never));
+  check(/^[2-9A-Z]{8}$/.test(link.code) && link.state === "open", `creating a challenge returns a code (${link.code})`);
+  const seen = await call<ChallengeInfoDTO>((ack) => sb.emit("challenge:peek", link.code.toLowerCase(), ack as never));
+  check(seen.from === a.username && !seen.own && !!seen.tier, "a friend sees who sent it (codes ignore case)");
+  const mine = await call<ChallengeInfoDTO>((ack) => sa.emit("challenge:peek", link.code, ack as never));
+  check(mine.own, "the creator sees it as their own");
+  const self = await refused(call((ack) => sa.emit("challenge:accept", link.code, ack as never)));
+  check(/own challenge/.test(self), `the creator cannot accept their own link (${self})`);
+
+  const fa = once<{ matchId: string }>(sa, "match:found");
+  const fb = once<{ matchId: string }>(sb, "match:found");
+  const accepted = await call<{ matchId: string }>((ack) => sb.emit("challenge:accept", link.code, ack as never));
+  const [na, nb] = await Promise.all([fa, fb]);
+  check(na.matchId === accepted.matchId && nb.matchId === accepted.matchId, "accepting starts one match for both players");
+  const m = await prisma.match.findUniqueOrThrow({ where: { id: accepted.matchId }, include: { players: true } });
+  check(m.status === "ACTIVE" && m.players.map((p) => p.userId).sort().join() === [a.id, b.id].sort().join(), "the match is between the creator and the friend");
+  const late = await refused(call((ack) => sc.emit("challenge:accept", link.code, ack as never)));
+  check(late !== "ok", `a used link cannot start a second match (${late})`);
+  const busy = await refused(call((ack) => sa.emit("challenge:create", ack as never)));
+  check(busy !== "ok", "no new link while in a match");
+  const end = once<MatchResultDTO>(sb, "match:end");
+  await call((ack) => sa.emit("match:forfeit", accepted.matchId, ack as never));
+  const r = await end;
+  check(r.winnerId === b.id && r.players.every((p) => p.ratingAfter !== p.ratingBefore), "a challenge match is rated like any other");
+  close(sa, sb, sc);
+}
+
+async function challengeClosed() {
+  console.log("\n— challenge link: cancelled, replaced, expired, closed by another match, dropped on disconnect");
+  const tag = Date.now().toString(36).slice(-4);
+  const [a, b, c] = await Promise.all([bot(`edge_cx_${tag}`), bot(`edge_cy_${tag}`), bot(`edge_cz_${tag}`)]);
+  const [sa, sb, sc] = await Promise.all([connect(URL, a), connect(URL, b), connect(URL, c)]);
+  const status = (code: string) => once<ChallengeDTO>(sa, "challenge:status", (s) => s.code === code, 10_000);
+  const peek = (code: string) => refused(call((ack) => sc.emit("challenge:peek", code, ack as never)));
+
+  const first = await call<ChallengeDTO>((ack) => sa.emit("challenge:create", ack as never));
+  const replacedP = status(first.code);
+  const second = await call<ChallengeDTO>((ack) => sa.emit("challenge:create", ack as never));
+  check((await replacedP).reason === "cancelled" && (await peek(first.code)) !== "ok", "a new link replaces the old one");
+  const cancelledP = status(second.code);
+  sa.emit("challenge:cancel");
+  check((await cancelledP).reason === "cancelled" && (await peek(second.code)) !== "ok", "cancelling kills the link");
+
+  const third = await call<ChallengeDTO>((ack) => sa.emit("challenge:create", ack as never));
+  check((await status(third.code)).reason === "expired" && (await peek(third.code)) !== "ok", `an unused link expires after ${CHALLENGE_SEC} s`);
+
+  const fourth = await call<ChallengeDTO>((ack) => sa.emit("challenge:create", ack as never));
+  const startedP = status(fourth.code);
+  const found = once<{ matchId: string }>(sa, "match:found");
+  await call((ack) => sa.emit("queue:join", ack as never));
+  await call((ack) => sb.emit("queue:join", ack as never));
+  const { matchId } = await found;
+  check((await startedP).reason === "started" && (await peek(fourth.code)) !== "ok", "starting a queue match closes the link");
+  const end = once<MatchResultDTO>(sa, "match:end");
+  await call((ack) => sa.emit("match:forfeit", matchId, ack as never));
+  await end;
+
+  const fifth = await call<ChallengeDTO>((ack) => sa.emit("challenge:create", ack as never));
+  sa.close();
+  await sleep(500);
+  check((await peek(fifth.code)) !== "ok", "the link dies when its creator goes offline");
+  close(sb, sc);
+}
+
 async function main() {
   await cleanupBots();
   const server = await startServer();
@@ -237,6 +309,8 @@ async function main() {
     await rematchAccepted();
     await rematchDeclined();
     await rematchLeft();
+    await challengeAccepted();
+    await challengeClosed();
     console.log("\nAll edge cases passed.");
   } finally {
     server.kill();

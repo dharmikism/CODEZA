@@ -39,6 +39,10 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     window.location.assign(safeNext(params.get("next"), window.location.origin));
   }
 
+  // Switching between log in and sign up keeps where the player was going (e.g. a challenge link).
+  const next = params.get("next");
+  const carry = next ? `?next=${encodeURIComponent(next)}` : "";
+
   const input = "w-full rounded-lg border border-line bg-surface-2 px-3 py-2.5 outline-none focus:border-accent";
   return (
     <main className="mx-auto flex max-w-sm flex-col px-4 py-20">
@@ -84,14 +88,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         {mode === "login" ? (
           <>
             New here?{" "}
-            <Link href="/signup" className="text-accent hover:underline">
+            <Link href={`/signup${carry}`} className="text-accent hover:underline">
               Create an account
             </Link>
           </>
         ) : (
           <>
             Already have an account?{" "}
-            <Link href="/login" className="text-accent hover:underline">
+            <Link href={`/login${carry}`} className="text-accent hover:underline">
               Log in
             </Link>
           </>

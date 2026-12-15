@@ -25,4 +25,5 @@ export const env = {
   matchDurationMs: num("MATCH_DURATION_SEC", 900) * 1000,
   reconnectGraceMs: num("RECONNECT_GRACE_SEC", 30) * 1000,
   rematchWindowMs: num("REMATCH_WINDOW_SEC", 60) * 1000,
+  challengeTtlMs: num("CHALLENGE_TTL_MIN", 10) * 60_000,
 };

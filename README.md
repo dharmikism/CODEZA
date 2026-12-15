@@ -150,6 +150,7 @@ Each player writes a problem (statement, tests, reference solution) for the oppo
 | `MATCH_DURATION_SEC` | `900` | 15 minutes |
 | `RECONNECT_GRACE_SEC` | `30` | disconnect → loss after this |
 | `REMATCH_WINDOW_SEC` | `60` | how long the opponent has to accept a rematch |
+| `CHALLENGE_TTL_MIN` | `10` | How long a challenge link works |
 | `TRUST_PROXY` | `false` | use `X-Forwarded-For` for rate limits (only behind a proxy) |
 | `COOKIE_SECURE` | `false` | `true` when served over HTTPS |
 | `ADMIN_USERNAMES` | empty | comma-separated usernames who can open `/admin/integrity` (anti-cheat review queue) |
