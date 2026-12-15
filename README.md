@@ -43,8 +43,9 @@ The realtime container mounts `/var/run/docker.sock` so it can start sandbox con
 1. Open http://localhost:3000 in a normal window and sign up (e.g. `alice`).
 2. Open a **private/incognito window** (or another browser), since both windows otherwise share one login cookie, and sign up a second account (`bob`).
 3. Click **Play → Find match** in both windows. You are matched within a second.
-4. Solve the problem in one window: **Run samples** (Ctrl+Enter) is free, **Submit** (Ctrl+Shift+Enter) is judged on all hidden tests.
-5. When someone wins, both windows show the result with rating changes. Check **Match summary**, **Profile** and **Leaderboard**.
+4. Side-by-side windows work: below ~768 px wide the match room switches to **Problem / Code** tabs.
+5. Solve the problem in one window: **Run samples** (Ctrl+Enter) is free, **Submit** (Ctrl+Shift+Enter) is judged on all hidden tests.
+6. When someone wins, both windows show the result with rating changes. Check **Match summary**, **Profile** and **Leaderboard**.
 
 ### Automated checks
 
@@ -144,6 +145,8 @@ Each player writes a problem (statement, tests, reference solution) for the oppo
 | `JUDGE_CONCURRENCY` | `4` | parallel sandbox containers |
 | `MATCH_DURATION_SEC` | `900` | 15 minutes |
 | `RECONNECT_GRACE_SEC` | `30` | disconnect → loss after this |
+| `TRUST_PROXY` | `false` | use `X-Forwarded-For` for rate limits (only behind a proxy) |
+| `COOKIE_SECURE` | `false` | `true` when served over HTTPS |
 
 ## Known limitations (MVP)
 

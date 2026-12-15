@@ -43,6 +43,8 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const [run, setRun] = useState<SampleRunDTO | null>(null);
   const [panel, setPanel] = useState<Panel>("run");
+  /** Narrow windows (e.g. two side by side) show one pane at a time. */
+  const [narrowView, setNarrowView] = useState<"problem" | "code">("problem");
   const [customInput, setCustomInput] = useState<string | null>(null);
   const [customRun, setCustomRun] = useState<SampleRunDTO | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
@@ -264,9 +266,22 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
         result={result}
         onShowResult={() => setShowResult(true)}
       />
+      <div className="flex border-b border-line bg-surface md:hidden">
+        {(["problem", "code"] as const).map((v) => (
+          <button
+            key={v}
+            onClick={() => setNarrowView(v)}
+            className={`flex-1 border-b-2 py-2 text-sm capitalize ${narrowView === v ? "border-accent text-ink" : "border-transparent text-muted"}`}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(320px,38%)_1fr]">
-        <ProblemPanel state={state} />
-        <section className="flex min-h-0 flex-col border-l border-line">
+        <div className={`min-h-0 ${narrowView === "problem" ? "grid" : "hidden"} md:grid`}>
+          <ProblemPanel state={state} />
+        </div>
+        <section className={`min-h-0 flex-col md:border-l md:border-line ${narrowView === "code" ? "flex" : "hidden"} md:flex`}>
           <div className="flex items-center gap-2 border-b border-line bg-surface px-3 py-2">
             <span className="rounded bg-surface-2 px-2 py-1 font-mono text-xs text-muted">Python 3.12</span>
             <button
