@@ -49,7 +49,7 @@ The realtime container mounts `/var/run/docker.sock` so it can start sandbox con
 ### Automated checks
 
 ```bash
-npm test                 # unit tests: Glicko-2, tiers, winner rules, grader, matchmaking
+npm test                 # unit tests: Glicko-2, tiers, winner rules, grader, matchmaking, redirect + rate-limit guards
 npm run judge:selftest   # sandbox: AC / WA / TLE / MLE / RE / syntax error / no network / fork bomb / output flood
 npm run e2e              # headless 2-player match over sockets (needs `npm run dev:realtime`)
 npm run e2e:ui           # real browser, 2 windows, full match + screenshots (needs `npm run dev`;

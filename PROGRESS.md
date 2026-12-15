@@ -68,3 +68,4 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] Accessibility in the match room: a screen-reader live region announces verdicts, opponent submissions, connection changes and time checkpoints; the result overlay is a real dialog (focus, Tab trap, Escape). Covered by the browser e2e.
 - [x] After a match, the room header shows both players' new letter and rating change
 - [x] Problem statements use 10⁹ instead of 10^9
+- [x] Unit tests for the web app's redirect guard and rate limiter

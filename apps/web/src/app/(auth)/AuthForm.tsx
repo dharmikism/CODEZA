@@ -4,18 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { resetSocket } from "@/lib/socket";
-
-/** Only same-origin paths: blocks "//evil.com", "/\\evil.com" and absolute URLs. */
-function safeNext(next: string | null): string {
-  if (!next) return "/play";
-  try {
-    const url = new URL(next, window.location.origin);
-    if (url.origin !== window.location.origin) return "/play";
-    return url.pathname + url.search + url.hash;
-  } catch {
-    return "/play";
-  }
-}
+import { safeNext } from "@/lib/safeNext";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const params = useSearchParams();
@@ -47,7 +36,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     }
     resetSocket();
     // Full navigation: drops router-cache entries prefetched while logged out (which redirect to /login).
-    window.location.assign(safeNext(params.get("next")));
+    window.location.assign(safeNext(params.get("next"), window.location.origin));
   }
 
   const input = "w-full rounded-lg border border-line bg-surface-2 px-3 py-2.5 outline-none focus:border-accent";
