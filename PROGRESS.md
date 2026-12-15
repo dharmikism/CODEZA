@@ -59,3 +59,4 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] Code review pass over the realtime, judge and sandbox code: fixed 7 bugs (double matchmaking race, stray processes exhausting sandbox pids, join/disconnect race, tie-window pending race, unsaved results, semaphore overshoot, JWT secret guard) and 3 minor ones
 - [x] Code review pass over the web app: fixed open redirect after login, spoofable X-Forwarded-For (now only with TRUST_PROXY=true), account lockout by strangers, signup race (409), Ctrl+Enter in Monaco, network errors on the auth forms, plus 4 minor ones
 - [x] Narrow windows (two side by side): Problem / Code tabs below 768 px instead of a collapsed editor
+- [x] Design doc for player-written problems: docs/authored-mode.md

@@ -127,6 +127,8 @@ Then register it in `problems/index.ts` and run `npm run db:seed`. The seed refu
 
 ## Designed for, not built yet: player-written problems
 
+Full design: [docs/authored-mode.md](docs/authored-mode.md).
+
 Each player writes a problem (statement, tests, reference solution) for the opponent. The data model already supports it:
 
 - `MatchPlayer.problemId`: each player has their own problem. In standard mode both share one.
