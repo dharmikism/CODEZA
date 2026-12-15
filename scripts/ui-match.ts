@@ -109,7 +109,9 @@ async function main() {
     await b.waitForSelector("text=typing", { timeout: 10_000 });
     ok("B sees A typing");
     await setCode(a, reference);
-    await a.click('button:has-text("Run samples")');
+    // Use the shortcut from inside the editor (Monaco must not swallow it).
+    await a.click(".monaco-editor .view-lines");
+    await a.keyboard.press("Control+Enter");
     await a.waitForSelector("text=Example 1:", { timeout: 60_000 });
     const sampleText = await a.locator("p", { hasText: /^Example \d+:/ }).allInnerTexts();
     if (!sampleText.every((t) => t.includes("Accepted"))) throw new Error(`sample run failed: ${sampleText.join(" | ")}`);
@@ -153,6 +155,15 @@ async function main() {
     await a.waitForSelector(`text=${players[0].username}`);
     await shot(a, "leaderboard");
     ok("summary, profile and leaderboard render");
+
+    // Open-redirect guard: a backslash path must not leave the site after login.
+    await b.goto(`${BASE}/login?next=${encodeURIComponent("/\\example.com")}`);
+    await b.fill('input[name="login"]', players[1].username);
+    await b.fill('input[name="password"]', players[1].password);
+    await b.click('button:has-text("Log in")');
+    await b.waitForURL("**/play", { timeout: 15_000 });
+    if (!b.url().startsWith(BASE)) throw new Error(`left the site: ${b.url()}`);
+    ok("login ignores an off-site ?next= redirect");
 
     const events = await prisma.antiCheatEvent.groupBy({ by: ["type"], where: { matchId }, _count: true });
     console.log("  anti-cheat events:", events.map((e) => `${e.type}×${e._count}`).join(", ") || "none");

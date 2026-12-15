@@ -164,8 +164,12 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     }
   }, [socket, live, busy, state, customInput, matchId, notify]);
 
+  const pending = subs.some((s) => s.verdict === "QUEUED" || s.verdict === "RUNNING");
+  const solved = subs.some((s) => s.verdict === "ACCEPTED");
+
   const submit = useCallback(async () => {
-    if (!socket || !live || busy) return;
+    // Same guards as the Submit button, so the keyboard shortcut can't bypass them.
+    if (!socket || !live || busy || pending || solved) return;
     setBusy("submit");
     setPanel("subs");
     try {
@@ -176,7 +180,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     } finally {
       setBusy(null);
     }
-  }, [socket, live, busy, matchId, notify]);
+  }, [socket, live, busy, pending, solved, matchId, notify]);
 
   const forfeit = useCallback(async () => {
     if (!socket || !live) return;
@@ -199,8 +203,11 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   }, []);
 
   const onMount = useCallback<OnMount>(
-    (ed) => {
+    (ed, monaco) => {
       editorRef.current = ed;
+      // Monaco handles Ctrl+Enter itself, so the window listener never sees it while typing.
+      ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => void actions.current.runSamples());
+      ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => void actions.current.submit());
       ed.onDidPaste((e) => {
         const text = ed.getModel()?.getValueInRange(e.range) ?? "";
         antiCheat.onPaste(text.length, text.split("\n").length);
@@ -226,8 +233,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   useEffect(() => {
     document.title = title;
   }, [title]);
-  const pending = subs.some((s) => s.verdict === "QUEUED" || s.verdict === "RUNNING");
-  const solved = subs.some((s) => s.verdict === "ACCEPTED");
+
 
   if (loadError && !state) {
     return (

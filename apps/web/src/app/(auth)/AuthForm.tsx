@@ -5,6 +5,18 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { resetSocket } from "@/lib/socket";
 
+/** Only same-origin paths: blocks "//evil.com", "/\\evil.com" and absolute URLs. */
+function safeNext(next: string | null): string {
+  if (!next) return "/play";
+  try {
+    const url = new URL(next, window.location.origin);
+    if (url.origin !== window.location.origin) return "/play";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/play";
+  }
+}
+
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const params = useSearchParams();
   const [error, setError] = useState<string | null>(null);
@@ -15,11 +27,18 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     setBusy(true);
     setError(null);
     const form = Object.fromEntries(new FormData(e.currentTarget));
-    const res = await fetch(`/api/auth/${mode}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(form),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`/api/auth/${mode}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(form),
+      });
+    } catch {
+      setError("Can't reach the server. Check your connection and try again.");
+      setBusy(false);
+      return;
+    }
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
       setError(body.error ?? "Something went wrong");
@@ -27,9 +46,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       return;
     }
     resetSocket();
-    const next = params.get("next");
     // Full navigation: drops router-cache entries prefetched while logged out (which redirect to /login).
-    window.location.assign(next && next.startsWith("/") && !next.startsWith("//") ? next : "/play");
+    window.location.assign(safeNext(params.get("next")));
   }
 
   const input = "w-full rounded-lg border border-line bg-surface-2 px-3 py-2.5 outline-none focus:border-accent";

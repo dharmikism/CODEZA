@@ -3,7 +3,8 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@codeza/db";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/session";
-import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { clientIp, ipLimit, rateLimit } from "@/lib/rateLimit";
+import { Prisma } from "@codeza/db";
 
 const Body = z.object({
   username: z
@@ -17,7 +18,8 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
-  const limited = rateLimit(`signup:ip:${clientIp(req)}`, 20, 60 * 60_000);
+  const ip = clientIp(req);
+  const limited = rateLimit(`signup:ip:${ip}`, ipLimit(20, ip), 60 * 60_000);
   if (!limited.ok) return NextResponse.json({ error: `Too many attempts. Try again in ${limited.retryAfterSec} s.` }, { status: 429 });
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
@@ -32,9 +34,18 @@ export async function POST(req: Request) {
     const which = clash.username.toLowerCase() === username.toLowerCase() ? "That username is taken" : "That email is already registered";
     return NextResponse.json({ error: which }, { status: 409 });
   }
-  const user = await prisma.user.create({
-    data: { username, email, passwordHash: await bcrypt.hash(password, 10) },
-  });
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: { username, email, passwordHash: await bcrypt.hash(password, 10) },
+    });
+  } catch (err) {
+    // Two signups raced past the check above: the unique index decides.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return NextResponse.json({ error: "That username or email was just taken" }, { status: 409 });
+    }
+    throw err;
+  }
   const res = NextResponse.json({ ok: true, username: user.username });
   res.cookies.set(SESSION_COOKIE, await signSession({ userId: user.id, username: user.username }), sessionCookieOptions);
   return res;

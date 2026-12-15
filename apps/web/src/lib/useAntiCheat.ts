@@ -26,9 +26,10 @@ export function useAntiCheat(socket: CodezaSocket | null, matchId: string, activ
   useEffect(() => {
     if (!socket || !active) return;
     const flush = () => {
-      if (!buffer.current.length) return;
-      const events = buffer.current.splice(0, 100);
-      socket.emit("anticheat:events", { matchId, events });
+      while (buffer.current.length) {
+        const events = buffer.current.splice(0, 100);
+        socket.emit("anticheat:events", { matchId, events });
+      }
     };
     const onVisibility = () => log(document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE");
     const onBlur = () => log("WINDOW_BLUR");

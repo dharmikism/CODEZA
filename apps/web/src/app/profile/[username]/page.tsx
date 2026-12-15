@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
-  const user = await prisma.user.findFirst({ where: { username: { equals: decodeURIComponent(username), mode: "insensitive" } } });
+  const user = await prisma.user.findFirst({ where: { username: { equals: username, mode: "insensitive" } } });
   if (!user) notFound();
 
   const history = await prisma.matchPlayer.findMany({
@@ -33,7 +33,12 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
   rated.reverse();
   const chart: RatingPoint[] = rated.length
     ? [
-        { at: user.createdAt.toISOString(), rating: rated[0].ratingBefore, label: rated.length === 100 ? "100 matches ago" : "Joined" },
+        {
+          // Starting point: signup, or (when history is cut to 100) just before the oldest shown match.
+          at: (rated.length === 100 ? (rated[0].match.finishedAt ?? user.createdAt) : user.createdAt).toISOString(),
+          rating: rated[0].ratingBefore,
+          label: rated.length === 100 ? "Before these 100 matches" : "Joined",
+        },
         ...rated.map((r) => ({
           at: (r.match.finishedAt ?? new Date()).toISOString(),
           rating: r.ratingAfter!,
