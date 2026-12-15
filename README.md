@@ -4,6 +4,14 @@
 
 > MVP status: playable end to end locally. See [PROGRESS.md](PROGRESS.md) for what is done and what is next.
 
+![Match room](docs/screenshots/match-room.png)
+
+| Result | Match summary | Profile |
+|---|---|---|
+| ![Result](docs/screenshots/result.png) | ![Summary](docs/screenshots/summary.png) | ![Profile](docs/screenshots/profile.png) |
+
+*Screenshots are taken by the browser end-to-end test (`npm run e2e:ui`).*
+
 ## Quick start
 
 **Requires:** Node 20+ (tested on 24), Docker Desktop (running), Git.
