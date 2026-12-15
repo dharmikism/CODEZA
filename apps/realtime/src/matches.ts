@@ -80,6 +80,8 @@ export class MatchManager {
   private userMatch = new Map<string, string>();
   private problems = new Map<string, LoadedProblem>();
   private executor: Executor;
+  /** Called once per match that finished with a result (not aborted). */
+  onEnded: ((matchId: string, players: [string, string]) => void) | null = null;
 
   constructor(private readonly emit: Emit, executor?: Executor) {
     this.executor = executor ?? createExecutor();
@@ -649,6 +651,7 @@ export class MatchManager {
       if (this.userMatch.get(p.userId) === m.id) this.userMatch.delete(p.userId);
       this.emit(p.userId, "match:end", m.result!);
     }
+    if (m.result && m.result.endReason !== "ABORTED") this.onEnded?.(m.id, [m.players[0].userId, m.players[1].userId]);
     // Keep the finished match in memory briefly for late joins, then rely on the database.
     setTimeout(() => this.matches.delete(m.id), 10 * 60_000).unref();
   }

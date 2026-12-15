@@ -13,6 +13,7 @@ import {
   type MatchResultDTO,
   type MatchStateDTO,
   type OpponentStatusDTO,
+  type RematchStatusDTO,
   type SampleRunDTO,
   type SubmissionDTO,
   type Verdict,
@@ -20,7 +21,7 @@ import {
 import { TierBadge } from "@/components/TierBadge";
 import { call, getSocket, useSocketConnected, type CodezaSocket } from "@/lib/socket";
 import { useAntiCheat } from "@/lib/useAntiCheat";
-import { ResultOverlay } from "./ResultOverlay";
+import { ResultOverlay, rematchClosedText } from "./ResultOverlay";
 
 const Editor = dynamic(() => import("@monaco-editor/react").then((m) => m.default), {
   ssr: false,
@@ -39,6 +40,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   const [subs, setSubs] = useState<SubmissionDTO[]>([]);
   const [result, setResult] = useState<MatchResultDTO | null>(null);
   const [showResult, setShowResult] = useState(true);
+  const [rematch, setRematch] = useState<RematchStatusDTO | null>(null);
   /** Initial editor text. After mount Monaco owns the content (uncontrolled); codeRef mirrors it. */
   const [initialCode, setInitialCode] = useState<string | null>(null);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
@@ -111,6 +113,15 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       router.refresh(); // re-render the server nav with the new rating
     };
     const onNotice = ({ message }: { message: string }) => notify(message, "info");
+    const onRematch = (r: RematchStatusDTO) => {
+      if (r.matchId !== matchId) return;
+      setRematch(r);
+      if (r.state === "offered") setShowResult(true);
+    };
+    // A new match for this player (a rematch, or a live match while viewing an old one): go there.
+    const onFound = ({ matchId: next }: { matchId: string }) => {
+      if (next !== matchId) router.push(`/match/${next}`);
+    };
 
     if (s.connected) join();
     s.on("connect", join);
@@ -118,6 +129,8 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
     s.on("match:submission", onSubmission);
     s.on("match:end", onEnd);
     s.on("match:notice", onNotice);
+    s.on("match:rematch", onRematch);
+    s.on("match:found", onFound);
     return () => {
       s.emit("match:leave", matchId);
       s.off("connect", join);
@@ -125,6 +138,8 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       s.off("match:submission", onSubmission);
       s.off("match:end", onEnd);
       s.off("match:notice", onNotice);
+      s.off("match:rematch", onRematch);
+      s.off("match:found", onFound);
     };
   }, [matchId, notify, announce, router]);
 
@@ -264,6 +279,27 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
   useEffect(() => {
     document.title = title;
   }, [title]);
+
+  // Rematch offers, spoken.
+  const oppName = state?.opponent.username ?? "Your opponent";
+  useEffect(() => {
+    if (!rematch) return;
+    if (rematch.state === "offered") announce(`${oppName} wants a rematch.`);
+    else if (rematch.state === "starting") announce("Rematch starting.");
+    else if (rematch.state === "closed") announce(rematchClosedText(rematch.reason, oppName));
+  }, [rematch, oppName, announce]);
+
+  const requestRematch = useCallback(async () => {
+    if (!socket) return;
+    try {
+      setRematch(await call<RematchStatusDTO>((ack) => socket.emit("match:rematch", matchId, ack)));
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  }, [socket, matchId, notify]);
+  const declineRematch = useCallback(() => {
+    socket?.emit("match:rematch-decline", matchId);
+  }, [socket, matchId]);
 
   // Spoken time checkpoints.
   const prevSecs = useRef<number | null>(null);
@@ -406,7 +442,19 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
           {toast.text}
         </div>
       )}
-      {result && showResult && <ResultOverlay result={result} userId={userId} matchId={matchId} onClose={() => setShowResult(false)} />}
+      {result && showResult && (
+        <ResultOverlay
+          result={result}
+          userId={userId}
+          matchId={matchId}
+          onClose={() => setShowResult(false)}
+          rematch={rematch}
+          opponentName={oppName}
+          onRematch={requestRematch}
+          onDeclineRematch={declineRematch}
+          serverNow={now + clockOffset}
+        />
+      )}
     </main>
   );
 }

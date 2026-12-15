@@ -24,4 +24,5 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET ?? DEV_SECRET,
   matchDurationMs: num("MATCH_DURATION_SEC", 900) * 1000,
   reconnectGraceMs: num("RECONNECT_GRACE_SEC", 30) * 1000,
+  rematchWindowMs: num("REMATCH_WINDOW_SEC", 60) * 1000,
 };

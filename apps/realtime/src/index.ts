@@ -6,6 +6,8 @@ import { effectiveRd, type Ack, type ClientToServerEvents, type ServerToClientEv
 import { verifySocketToken, type SocketUser } from "./auth";
 import { Matchmaker } from "./matchmaking";
 import { MatchManager } from "./matches";
+import { RematchBook } from "./rematch";
+import type { QueueEntry } from "./matchmaking";
 import { DockerExecutor } from "@codeza/judge";
 import { UserError } from "./errors";
 
@@ -38,6 +40,14 @@ const userRoom = (id: string) => `user:${id}`;
 const matches = new MatchManager((userId, event, ...args) => {
   io.to(userRoom(userId)).emit(event, ...args);
 });
+
+const rematches = new RematchBook((userId, status) => io.to(userRoom(userId)).emit("match:rematch", status), env.rematchWindowMs);
+matches.onEnded = (matchId, players) => rematches.open(matchId, players);
+
+/** A player's queue/match entry: current rating, with RD grown by time away since the last rated match. */
+function entryFor(u: { id: string; username: string; rating: number; rd: number; volatility: number; lastRatedAt: Date | null }): QueueEntry {
+  return { userId: u.id, username: u.username, rating: u.rating, rd: effectiveRd(u), volatility: u.volatility, joinedAt: Date.now() };
+}
 
 const matchmaker = new Matchmaker(
   async (a, b) => {
@@ -84,14 +94,8 @@ io.on("connection", (socket: ClientSocket) => {
       }
       const u = await prisma.user.findUnique({ where: { id: user.id } });
       if (!u) throw new UserError("Account not found");
-      return matchmaker.join({
-        userId: u.id,
-        username: u.username,
-        rating: u.rating,
-        rd: effectiveRd(u), // uncertainty grown by time away since the last rated match
-        volatility: u.volatility,
-        joinedAt: Date.now(),
-      });
+      rematches.closeAllFor(user.id, "left"); // queueing for someone new withdraws any rematch offer
+      return matchmaker.join(entryFor(u));
     }),
   );
 
@@ -113,12 +117,52 @@ io.on("connection", (socket: ClientSocket) => {
         socket.data.matches.add(matchId);
         matches.attach(user.id, matchId);
       }
+      const offer = rematches.statusFor(matchId, user.id);
+      if (offer) queueMicrotask(() => socket.emit("match:rematch", offer)); // after the ack, so the page has its state
       return state;
     }),
   );
 
   socket.on("match:leave", (matchId) => {
-    if (typeof matchId === "string" && socket.data.matches.delete(matchId)) matches.detach(user.id, matchId);
+    if (typeof matchId === "string" && socket.data.matches.delete(matchId)) {
+      matches.detach(user.id, matchId);
+      rematches.closeBy(matchId, user.id, "left");
+    }
+  });
+
+  socket.on("match:rematch", (matchId, ack) =>
+    handle(ack, async () => {
+      if (typeof matchId !== "string") throw new UserError("Bad match id");
+      if (matches.activeMatchOf(user.id)) throw new UserError("You are already in a match");
+      if (matchmaker.isPairing(user.id)) throw new UserError("Your match is starting…");
+      const outcome = rematches.request(matchId, user.id);
+      if (outcome.state === "waiting") return outcome.status;
+
+      // Both agreed: start a normal rated match between the same two players.
+      const players = outcome.players;
+      const unavailable = () => {
+        rematches.announce(matchId, players, { state: "closed", reason: "unavailable" });
+        return new UserError("Your opponent is no longer available");
+      };
+      if (players.some((id) => matches.activeMatchOf(id) || matchmaker.isPairing(id))) throw unavailable();
+      for (const id of players) matchmaker.leave(id);
+      const users = await prisma.user.findMany({ where: { id: { in: players } } });
+      if (users.length !== 2) throw unavailable();
+      try {
+        await matches.create(entryFor(users[0]), entryFor(users[1])); // emits match:found to both
+      } catch (e) {
+        console.error("[rematch] could not start", e);
+        throw unavailable();
+      }
+      for (const id of players) io.to(userRoom(id)).emit("queue:status", { state: "idle" });
+      const starting = { matchId, state: "starting" as const };
+      rematches.announce(matchId, players, { state: "starting" });
+      return starting;
+    }),
+  );
+
+  socket.on("match:rematch-decline", (matchId) => {
+    if (typeof matchId === "string") rematches.closeBy(matchId, user.id, "declined");
   });
 
   socket.on("match:activity", (p) => {
@@ -157,7 +201,10 @@ io.on("connection", (socket: ClientSocket) => {
     socket.data.matches.clear();
     // Leave the queue only when the user has no other open tabs.
     const remaining = await io.in(userRoom(user.id)).fetchSockets();
-    if (remaining.length === 0) matchmaker.leave(user.id);
+    if (remaining.length === 0) {
+      matchmaker.leave(user.id);
+      rematches.closeAllFor(user.id, "left");
+    }
   });
 });
 

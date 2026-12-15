@@ -118,6 +118,19 @@ export interface QueueStatusDTO {
   playersInQueue?: number;
 }
 
+/**
+ * A rematch offer after a finished match, from one player's point of view.
+ * waiting: you asked, the opponent hasn't answered. offered: the opponent asked you.
+ * starting: both agreed; a match:found for the new match follows. closed: see `reason`.
+ */
+export interface RematchStatusDTO {
+  matchId: string;
+  state: "waiting" | "offered" | "starting" | "closed";
+  /** Epoch ms when an open offer lapses. */
+  expiresAt?: number;
+  reason?: "declined" | "left" | "expired" | "unavailable";
+}
+
 export type Ack<T> = (res: { ok: true; data: T } | { ok: false; error: string }) => void;
 
 export interface ClientToServerEvents {
@@ -132,6 +145,10 @@ export interface ClientToServerEvents {
   "match:run": (p: { matchId: string; code: string; input?: string }, ack: Ack<SampleRunDTO>) => void;
   "match:submit": (p: { matchId: string; code: string }, ack: Ack<SubmissionDTO>) => void;
   "match:forfeit": (matchId: string, ack: Ack<null>) => void;
+  /** Ask for (or accept) a rematch of a finished match. */
+  "match:rematch": (matchId: string, ack: Ack<RematchStatusDTO>) => void;
+  /** Decline an offer, or withdraw your own. */
+  "match:rematch-decline": (matchId: string) => void;
   "anticheat:events": (p: { matchId: string; events: AntiCheatEventDTO[] }) => void;
 }
 
@@ -142,5 +159,6 @@ export interface ServerToClientEvents {
   "match:submission": (s: SubmissionDTO) => void;
   "match:end": (r: MatchResultDTO) => void;
   "match:notice": (p: { message: string }) => void;
+  "match:rematch": (s: RematchStatusDTO) => void;
   "session:replaced": () => void;
 }

@@ -2,8 +2,21 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import type { MatchResultDTO } from "@codeza/shared";
+import type { MatchResultDTO, RematchStatusDTO } from "@codeza/shared";
 import { TierBadge } from "@/components/TierBadge";
+
+export function rematchClosedText(reason: RematchStatusDTO["reason"], opponent: string): string {
+  switch (reason) {
+    case "declined":
+      return "The rematch was declined.";
+    case "left":
+      return `${opponent} left, so the rematch is off.`;
+    case "expired":
+      return "The rematch window has closed.";
+    default:
+      return "The rematch couldn't start.";
+  }
+}
 
 const REASON: Record<MatchResultDTO["endReason"], string> = {
   SOLVED: "First to pass every hidden test",
@@ -20,11 +33,22 @@ export function ResultOverlay({
   userId,
   matchId,
   onClose,
+  rematch,
+  opponentName,
+  onRematch,
+  onDeclineRematch,
+  serverNow,
 }: {
   result: MatchResultDTO;
   userId: string;
   matchId: string;
   onClose: () => void;
+  rematch: RematchStatusDTO | null;
+  opponentName: string;
+  onRematch: () => void;
+  onDeclineRematch: () => void;
+  /** Server-corrected clock, for the offer countdown. */
+  serverNow: number;
 }) {
   const me = result.players.find((p) => p.userId === userId) ?? result.players[0];
   const headline =
@@ -122,7 +146,17 @@ export function ResultOverlay({
           })}
         </div>
 
-        <div className="mt-7 flex gap-2">
+        {result.endReason !== "ABORTED" && (
+          <RematchBar
+            rematch={rematch}
+            opponentName={opponentName}
+            onRematch={onRematch}
+            onDecline={onDeclineRematch}
+            secsLeft={rematch?.expiresAt ? Math.max(0, Math.ceil((rematch.expiresAt - serverNow) / 1000)) : null}
+          />
+        )}
+
+        <div className="mt-4 flex gap-2">
           <Link href="/play" className="flex-1 rounded-lg bg-accent py-2.5 text-center font-semibold text-accent-ink hover:brightness-110">
             Play again
           </Link>
@@ -136,4 +170,62 @@ export function ResultOverlay({
       </div>
     </div>
   );
+}
+
+function RematchBar({
+  rematch,
+  opponentName,
+  onRematch,
+  onDecline,
+  secsLeft,
+}: {
+  rematch: RematchStatusDTO | null;
+  opponentName: string;
+  onRematch: () => void;
+  onDecline: () => void;
+  secsLeft: number | null;
+}) {
+  const btn = "shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium";
+  const left = secsLeft !== null && <span className="font-mono text-xs text-faint"> · {secsLeft}s</span>;
+  let body: React.ReactNode;
+  if (rematch?.state === "offered") {
+    body = (
+      <>
+        <p className="min-w-0 flex-1">
+          <span className="font-medium">{opponentName}</span> wants a rematch{left}
+        </p>
+        <button onClick={onRematch} className={`${btn} bg-accent text-accent-ink hover:brightness-110`}>
+          Accept
+        </button>
+        <button onClick={onDecline} className={`${btn} border border-line hover:bg-surface`}>
+          Decline
+        </button>
+      </>
+    );
+  } else if (rematch?.state === "waiting") {
+    body = (
+      <>
+        <p className="min-w-0 flex-1 text-muted">
+          Waiting for {opponentName} to accept{left}
+        </p>
+        <button onClick={onDecline} className={`${btn} border border-line hover:bg-surface`}>
+          Cancel
+        </button>
+      </>
+    );
+  } else if (rematch?.state === "starting") {
+    body = <p className="flex-1 text-accent">Starting the rematch…</p>;
+  } else if (rematch?.state === "closed") {
+    body = <p className="flex-1 text-muted">{rematchClosedText(rematch.reason, opponentName)}</p>;
+  } else {
+    body = (
+      <>
+        <p className="min-w-0 flex-1 text-muted">Same opponent, new problem, rated.</p>
+        <button onClick={onRematch} className={`${btn} border border-accent/50 text-accent hover:bg-accent/10`}>
+          Rematch
+        </button>
+      </>
+    );
+  }
+  return <div className="mt-6 flex min-h-12 items-center gap-2 rounded-xl border border-line bg-surface-2 px-4 py-2 text-sm">{body}</div>;
 }

@@ -148,13 +148,34 @@ async function main() {
     await a.waitForSelector("text=Victory", { timeout: 60_000 });
     await b.waitForSelector("text=Defeat", { timeout: 15_000 });
     ok("A sees Victory, B sees Defeat");
+    await shot(a, "a-victory");
+    await shot(b, "b-defeat");
     await b.getByRole("dialog", { name: "Defeat" }).waitFor();
     if (!(await b.evaluate(`!!document.activeElement?.closest('[role="dialog"]')`))) throw new Error("focus is not in the result dialog");
     await b.keyboard.press("Escape");
     await b.getByRole("dialog").waitFor({ state: "detached", timeout: 5_000 });
     ok("result dialog takes focus and closes with Escape");
-    await shot(a, "a-victory");
-    await shot(b, "b-defeat");
+
+    // Rematch: B reopens the result and asks; A accepts; both land in a new match.
+    await b.click('button:has-text("Match over · see result")');
+    await b.click('button:has-text("Rematch")');
+    await b.waitForSelector("text=Waiting for", { timeout: 10_000 });
+    await a.waitForSelector("text=wants a rematch", { timeout: 10_000 });
+    await shot(a, "a-rematch-offer");
+    await a.click('[role="dialog"] button:has-text("Accept")');
+    const inNewMatch = (pg: typeof a) => pg.waitForURL((u) => u.pathname.startsWith("/match/") && !u.pathname.endsWith(matchId), { timeout: 20_000 });
+    await Promise.all([inNewMatch(a), inNewMatch(b)]);
+    const rematchId = a.url().split("/match/")[1];
+    if (b.url().split("/match/")[1] !== rematchId) throw new Error("players landed in different rematches");
+    await a.waitForSelector("text=15:", { timeout: 20_000 });
+    ok("rematch: offer, accept, both players moved to the new match");
+    b.once("dialog", (d) => d.accept());
+    await b.click('button:has-text("forfeit")');
+    await a.waitForSelector("text=Victory", { timeout: 20_000 });
+    ok("rematch plays out like any match");
+    // Back to the first match for the remaining checks.
+    await a.goto(`${BASE}/match/${matchId}`);
+    await a.waitForSelector("text=Victory", { timeout: 20_000 });
 
     // Summary, profile, leaderboard
     await a.click('a:has-text("Match summary")');

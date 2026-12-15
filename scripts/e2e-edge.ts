@@ -7,19 +7,20 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { MatchResultDTO, MatchStateDTO, SubmissionDTO } from "@codeza/shared";
+import type { MatchResultDTO, MatchStateDTO, RematchStatusDTO, SubmissionDTO } from "@codeza/shared";
 import { bot, call, check, cleanupBots, connect, once, prisma, sleep, type BotSocket } from "./lib";
 
 const PORT = 4100;
 const URL = `http://localhost:${PORT}`;
 const DURATION_SEC = 8;
 const GRACE_SEC = 3;
+const REMATCH_SEC = 4;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 async function startServer(): Promise<ChildProcess> {
   const child = spawn(process.execPath, ["--import", "tsx", "apps/realtime/src/index.ts"], {
     cwd: root,
-    env: { ...process.env, REALTIME_PORT: String(PORT), MATCH_DURATION_SEC: String(DURATION_SEC), RECONNECT_GRACE_SEC: String(GRACE_SEC), REALTIME_RECOVER: "0" },
+    env: { ...process.env, REALTIME_PORT: String(PORT), MATCH_DURATION_SEC: String(DURATION_SEC), RECONNECT_GRACE_SEC: String(GRACE_SEC), REMATCH_WINDOW_SEC: String(REMATCH_SEC), REALTIME_RECOVER: "0" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stdout!.on("data", (d) => process.env.VERBOSE && process.stdout.write(`  [server] ${d}`));
@@ -143,6 +144,86 @@ async function lateWrongInsideWindow() {
   close(sa, sb);
 }
 
+/** Plays a match to its end by forfeit (A wins) and returns the pair, still on the match page. */
+async function finished(label: string) {
+  const pr = await pair(label);
+  const ends = [once<MatchResultDTO>(pr.sa, "match:end"), once<MatchResultDTO>(pr.sb, "match:end")];
+  await call((ack) => pr.sb.emit("match:forfeit", pr.matchId, ack as never));
+  await Promise.all(ends);
+  return pr;
+}
+
+const rematchFor = (s: BotSocket, matchId: string, state: RematchStatusDTO["state"]) =>
+  once<RematchStatusDTO>(s, "match:rematch", (r) => r.matchId === matchId && r.state === state, 10_000);
+
+async function rematchAccepted() {
+  console.log("\n— rematch: both agree");
+  const { a, b, sa, sb, matchId } = await finished("rm");
+  const offered = rematchFor(sb, matchId, "offered");
+  const waiting = await call<RematchStatusDTO>((ack) => sa.emit("match:rematch", matchId, ack as never));
+  check(waiting.state === "waiting" && !!waiting.expiresAt, "the first request waits for the opponent");
+  await offered;
+  check(true, "the opponent is offered the rematch");
+  const fa = once<{ matchId: string }>(sa, "match:found", (f) => f.matchId !== matchId);
+  const fb = once<{ matchId: string }>(sb, "match:found", (f) => f.matchId !== matchId);
+  const started = await call<RematchStatusDTO>((ack) => sb.emit("match:rematch", matchId, ack as never));
+  const [na, nb] = await Promise.all([fa, fb]);
+  check(started.state === "starting" && na.matchId === nb.matchId, "accepting starts one new match for both");
+  const next = await prisma.match.findUniqueOrThrow({ where: { id: na.matchId }, include: { players: true } });
+  const old = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, include: { players: true } });
+  check(
+    next.status === "ACTIVE" && next.players.every((p) => [a.id, b.id].includes(p.userId)) && next.players[0].problemId !== old.players[0].problemId,
+    "the rematch is a live match between the same players on a different problem",
+  );
+  check(
+    next.players.find((p) => p.userId === b.id)!.ratingBefore === old.players.find((p) => p.userId === b.id)!.ratingAfter,
+    "the rematch starts from the ratings the first match produced",
+  );
+  const again = await call((ack) => sa.emit("match:rematch", matchId, ack as never)).then(() => "ok", (e: Error) => e.message);
+  check(again !== "ok", `a second rematch of the same match is refused (${again})`);
+  const end = once<MatchResultDTO>(sa, "match:end");
+  await call((ack) => sa.emit("match:forfeit", na.matchId, ack as never));
+  await end;
+  close(sa, sb);
+}
+
+async function rematchDeclined() {
+  console.log("\n— rematch: declined, then expired");
+  const { sa, sb, matchId } = await finished("rd");
+  await call((ack) => sa.emit("match:rematch", matchId, ack as never));
+  const closedA = rematchFor(sa, matchId, "closed");
+  sb.emit("match:rematch-decline", matchId);
+  const c = await closedA;
+  check(c.reason === "declined", "declining closes the offer for the asker");
+  const after = await call((ack) => sb.emit("match:rematch", matchId, ack as never)).then(() => "ok", (e: Error) => e.message);
+  check(after !== "ok", "a declined offer cannot be accepted");
+  close(sa, sb);
+
+  const second = await finished("rx");
+  await call((ack) => second.sa.emit("match:rematch", second.matchId, ack as never));
+  const expired = await rematchFor(second.sb, second.matchId, "closed");
+  check(expired.reason === "expired", `an unanswered offer expires after ${REMATCH_SEC} s`);
+  close(second.sa, second.sb);
+}
+
+async function rematchLeft() {
+  console.log("\n— rematch: opponent leaves the page, or queues again");
+  const { sa, sb, matchId } = await finished("rl");
+  await call((ack) => sa.emit("match:rematch", matchId, ack as never));
+  const closedA = rematchFor(sa, matchId, "closed");
+  sb.emit("match:leave", matchId);
+  check((await closedA).reason === "left", "leaving the match page withdraws from the rematch");
+  close(sa, sb);
+
+  const q = await finished("rq");
+  await call((ack) => q.sa.emit("match:rematch", q.matchId, ack as never));
+  const closedQ = rematchFor(q.sa, q.matchId, "closed");
+  await call((ack) => q.sb.emit("queue:join", ack as never));
+  check((await closedQ).reason === "left", "queueing for a new opponent withdraws from the rematch");
+  await call((ack) => q.sb.emit("queue:leave", ack as never));
+  close(q.sa, q.sb);
+}
+
 async function main() {
   await cleanupBots();
   const server = await startServer();
@@ -153,6 +234,9 @@ async function main() {
     await timeout();
     await simultaneous();
     await lateWrongInsideWindow();
+    await rematchAccepted();
+    await rematchDeclined();
+    await rematchLeft();
     console.log("\nAll edge cases passed.");
   } finally {
     server.kill();

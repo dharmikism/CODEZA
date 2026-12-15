@@ -77,6 +77,7 @@ npm run load -- 8        # 8 concurrent matches / 16 bots against the running re
   - If the other player submitted within **2 seconds** of that, the server waits for their verdict. If both are accepted, the lower total CPU time on the tests marked *large* wins.
   - If nobody solves the problem in 15 minutes, the match is a draw.
   - A player who forfeits loses. A player who disconnects for more than 30 seconds loses.
+  - After a match either player can ask for a **rematch** from the result dialog. The opponent has 60 seconds to accept; the rematch is a normal rated match on a new problem. Leaving the page, queueing again or declining cancels it.
 - **Ratings:**
   - Ratings use **Glicko-2**, updated once per match.
   - The rank letter comes from the *conservative* rating, `rating − 2·RD`:
@@ -148,6 +149,7 @@ Each player writes a problem (statement, tests, reference solution) for the oppo
 | `JUDGE_CONCURRENCY` | `4` | parallel sandbox containers |
 | `MATCH_DURATION_SEC` | `900` | 15 minutes |
 | `RECONNECT_GRACE_SEC` | `30` | disconnect → loss after this |
+| `REMATCH_WINDOW_SEC` | `60` | how long the opponent has to accept a rematch |
 | `TRUST_PROXY` | `false` | use `X-Forwarded-For` for rate limits (only behind a proxy) |
 | `COOKIE_SECURE` | `false` | `true` when served over HTTPS |
 | `ADMIN_USERNAMES` | empty | comma-separated usernames who can open `/admin/integrity` (anti-cheat review queue) |

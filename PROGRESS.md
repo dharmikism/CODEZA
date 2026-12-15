@@ -70,3 +70,4 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] Problem statements use 10⁹ instead of 10^9
 - [x] Unit tests for the web app's redirect guard and rate limiter
 - [x] /admin/integrity: anti-cheat review queue across matches (flagged players, most suspicious first), for usernames in ADMIN_USERNAMES; 404 for everyone else
+- [x] Rematch: either player asks from the result dialog, the other accepts within 60 s, and both move into a new rated match on a different problem. Declining, leaving or queueing again cancels it. Unit-tested offer book; edge and browser e2e cover accept, decline, expiry and leaving.
