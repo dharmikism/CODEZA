@@ -11,4 +11,4 @@ Print the length of the longest contiguous segment in which `|a[i] − a[i−1]|
 
 ### Constraints
 - `1 ≤ n ≤ 200 000`
-- `0 ≤ d ≤ 10^9`, `|a[i]| ≤ 10^9`
+- `0 ≤ d ≤ 10⁹`, `|a[i]| ≤ 10⁹`

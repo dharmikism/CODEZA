@@ -66,3 +66,5 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] /ranks page: the Z-to-A ladder with rating ranges, player counts and your position, plus the match and rating rules in plain words
 - [x] Nav fits phone screens (no horizontal scroll from 320 px)
 - [x] Accessibility in the match room: a screen-reader live region announces verdicts, opponent submissions, connection changes and time checkpoints; the result overlay is a real dialog (focus, Tab trap, Escape). Covered by the browser e2e.
+- [x] After a match, the room header shows both players' new letter and rating change
+- [x] Problem statements use 10⁹ instead of 10^9

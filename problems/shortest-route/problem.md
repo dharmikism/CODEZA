@@ -12,5 +12,5 @@ Print the minimum travel time from junction `1` to junction `n`, or `-1`.
 ### Constraints
 - `2 ≤ n ≤ 100 000`
 - `0 ≤ m ≤ 200 000`
-- `1 ≤ u, v ≤ n`, `1 ≤ w ≤ 10^9`
+- `1 ≤ u, v ≤ n`, `1 ≤ w ≤ 10⁹`
 - There may be several roads between the same junctions, and roads from a junction to itself.

@@ -11,4 +11,4 @@ Print the number of pairs `i < j` such that `a[i] > a[j]`.
 
 ### Constraints
 - `1 ≤ n ≤ 200 000`
-- `|a[i]| ≤ 10^9`
+- `|a[i]| ≤ 10⁹`

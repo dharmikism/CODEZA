@@ -7,7 +7,7 @@ The first line contains `n` and `amount`.
 The second line contains `n` distinct positive integers: the coin values.
 
 ### Output
-Print the number of ways modulo `10^9 + 7`.
+Print the number of ways modulo `10⁹ + 7`.
 
 ### Constraints
 - `1 ≤ n ≤ 50`

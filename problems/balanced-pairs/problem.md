@@ -11,4 +11,4 @@ Print a single integer: the number of balanced pairs.
 
 ### Constraints
 - `1 ≤ n ≤ 200 000`
-- `|a[i]| ≤ 10^9`, `|k| ≤ 2·10^9`
+- `|a[i]| ≤ 10⁹`, `|k| ≤ 2·10⁹`

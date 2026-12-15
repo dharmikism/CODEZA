@@ -11,4 +11,4 @@ Print the minimum number of rooms.
 
 ### Constraints
 - `1 ≤ n ≤ 200 000`
-- `0 ≤ s < e ≤ 10^9`
+- `0 ≤ s < e ≤ 10⁹`

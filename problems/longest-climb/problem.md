@@ -11,4 +11,4 @@ Print the length of the longest strictly increasing subsequence.
 
 ### Constraints
 - `1 ≤ n ≤ 200 000`
-- `|a[i]| ≤ 10^9`
+- `|a[i]| ≤ 10⁹`

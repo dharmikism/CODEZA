@@ -44,7 +44,7 @@ The realtime container mounts `/var/run/docker.sock` so it can start sandbox con
 3. Click **Play → Find match** in both windows. You are matched within a second.
 4. Side-by-side windows work: below ~768 px wide the match room switches to **Problem / Code** tabs.
 5. Solve the problem in one window: **Run samples** (Ctrl+Enter) is free, **Submit** (Ctrl+Shift+Enter) is judged on all hidden tests.
-6. When someone wins, both windows show the result with rating changes. Check **Match summary**, **Profile** and **Leaderboard**.
+6. When someone wins, both windows show the result with rating changes. Check **Match summary**, **Profile** and **Leaderboard**. **Ranks** (`/ranks`) explains the Z-to-A ladder.
 
 ### Automated checks
 
@@ -124,7 +124,7 @@ Create `problems/<slug>/` with these files:
 - `solution.py` (the reference solution)
 - `index.ts`: limits, samples, a deterministic `generate(rng)` for the hidden tests, and an independent `oracle(input)` that computes the expected output
 
-Then register it in `problems/index.ts` and run `npm run db:seed`. The seed refuses the problem unless the Python reference passes every generated test inside 60% of the time limit.
+Then register it in `problems/index.ts` and run `npm run db:seed`. The seed refuses the problem unless the Python reference passes every generated test inside 60% of the time limit. Restart the realtime server afterwards: it caches problems in memory.
 
 ## Designed for, not built yet: player-written problems
 

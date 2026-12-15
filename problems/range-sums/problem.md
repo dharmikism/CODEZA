@@ -10,5 +10,5 @@ For each question, print the sum `a[l] + … + a[r]` on its own line.
 
 ### Constraints
 - `1 ≤ n, q ≤ 200 000`
-- `|a[i]| ≤ 10^9`
+- `|a[i]| ≤ 10⁹`
 - `1 ≤ l ≤ r ≤ n`

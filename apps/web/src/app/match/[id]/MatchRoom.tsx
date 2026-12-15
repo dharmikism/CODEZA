@@ -432,16 +432,28 @@ function TopBar(props: {
   const urgent = live && secs <= 60;
   const total = opp?.total || 1;
 
+  // Once the match is over, show each player's new letter and rating (with the change).
+  const after = (userId: string, fallback: { tier: string; rating: number }) => {
+    const r = props.result?.players.find((p) => p.userId === userId);
+    if (!r || props.result?.endReason === "ABORTED") return { ...fallback, delta: null as number | null };
+    return { tier: r.tierAfter, rating: r.ratingAfter, delta: Math.round(r.ratingAfter - r.ratingBefore) };
+  };
+  const meNow = after(state.me.userId, state.me);
+  const oppNow = after(state.opponent.userId, state.opponent);
+  const deltaText = (d: number | null) =>
+    d === null ? null : <span className={d > 0 ? "text-good" : d < 0 ? "text-bad" : "text-faint"}> ({d > 0 ? "+" : d < 0 ? "−" : "±"}{Math.abs(d)})</span>;
+
   return (
     <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-line bg-surface px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-3">
-        <TierBadge tier={state.me.tier} />
+        <TierBadge tier={meNow.tier} />
         <div className="min-w-0">
           <p className="truncate font-medium">
             {state.me.username} <span className="text-xs text-faint">(you)</span>
           </p>
           <p className="text-xs text-muted">
-            {Math.round(state.me.rating)} · {props.mySubs} submission{props.mySubs === 1 ? "" : "s"}
+            {Math.round(meNow.rating)}
+            {deltaText(meNow.delta)} · {props.mySubs} submission{props.mySubs === 1 ? "" : "s"}
             {props.solved && <span className="ml-1 text-good">· solved</span>}
           </p>
         </div>
@@ -467,7 +479,15 @@ function TopBar(props: {
 
       <div className="flex min-w-0 items-center justify-end gap-3">
         <div className="min-w-0 text-right">
-          <p className="truncate font-medium">{state.opponent.username}</p>
+          <p className="truncate font-medium">
+            {state.opponent.username}
+            {oppNow.delta !== null && (
+              <span className="ml-1 font-mono text-xs font-normal text-muted">
+                {Math.round(oppNow.rating)}
+                {deltaText(oppNow.delta)}
+              </span>
+            )}
+          </p>
           <p className="text-xs text-muted">
             <OpponentActivity opp={opp} /> · {opp?.submissions ?? 0} sub{opp?.submissions === 1 ? "" : "s"}
           </p>
@@ -479,7 +499,7 @@ function TopBar(props: {
           </div>
         </div>
         <div className="relative">
-          <TierBadge tier={state.opponent.tier} />
+          <TierBadge tier={oppNow.tier} />
           <span
             className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface ${opp?.connected ? "bg-good" : "bg-faint"}`}
             title={opp?.connected ? "online" : "offline"}

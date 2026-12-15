@@ -11,4 +11,4 @@ For each string, print `YES` if it is healthy, otherwise `NO`.
 
 ### Constraints
 - `1 ≤ t ≤ 10 000`
-- Total length of all strings `≤ 10^6`
+- Total length of all strings `≤ 10⁶`
