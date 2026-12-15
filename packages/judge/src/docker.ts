@@ -85,8 +85,9 @@ export class DockerExecutor implements Executor {
       child.on("error", (e) => finish({ compileError: null, tests: [], internalError: `Cannot start docker: ${e.message}` }));
       child.on("close", (code) => {
         try {
-          const parsed = JSON.parse(out.trim().split("\n").pop() ?? "") as JudgeResult;
-          finish({ compileError: parsed.compileError ?? null, tests: parsed.tests ?? [] });
+          const parsed = JSON.parse(out.trim().split("\n").pop() ?? "") as JudgeResult & { fatal?: string };
+          if (parsed.fatal) finish({ compileError: null, tests: [], internalError: parsed.fatal });
+          else finish({ compileError: parsed.compileError ?? null, tests: parsed.tests ?? [] });
         } catch {
           finish({
             compileError: null,

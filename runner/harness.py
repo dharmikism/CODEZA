@@ -20,6 +20,7 @@ Verdicts per test: ACCEPTED, WRONG_ANSWER, TIME_LIMIT, MEMORY_LIMIT, RUNTIME_ERR
 Tests after the first failure are omitted when stopOnFirstFailure is set.
 """
 
+import ctypes
 import json
 import os
 import resource
@@ -155,7 +156,25 @@ def run_test(test, time_limit_ms, memory_limit_mb):
     return result, stdout, stderr
 
 
+def harden_self():
+    """Make this process non-dumpable.
+
+    The harness holds every test's expected output in memory, and the submission runs
+    as the same uid. A non-dumpable process's /proc/<pid>/{mem,environ,fd} are owned by
+    root and ptrace is refused, whatever the host's Yama ptrace scope is.
+    """
+    PR_SET_DUMPABLE = 4
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        if libc.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0:
+            raise OSError(ctypes.get_errno(), "prctl failed")
+    except Exception as e:  # never judge without the protection
+        print(json.dumps({"compileError": None, "tests": [], "fatal": f"harden failed: {e}"}))
+        sys.exit(2)
+
+
 def main():
+    harden_self()
     job = json.loads(sys.stdin.read())
     with open(SOLUTION, "w", encoding="utf-8") as f:
         f.write(job["code"])

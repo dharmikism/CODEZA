@@ -8,7 +8,9 @@ const tests = [
   { id: "2", input: "10 -4\n", expected: "6\n" },
 ];
 
-const cases: { name: string; code: string; expect: TestVerdict | "COMPILE_ERROR" }[] = [
+const probe = [{ id: "p", input: "", expected: "blocked" }];
+
+const cases: { name: string; code: string; expect: TestVerdict | "COMPILE_ERROR"; tests?: typeof tests }[] = [
   { name: "accepted", code: "a,b=map(int,input().split())\nprint(a+b)", expect: "ACCEPTED" },
   { name: "wrong answer", code: "print(0)", expect: "WRONG_ANSWER" },
   { name: "infinite loop", code: "while True: pass", expect: "TIME_LIMIT" },
@@ -21,15 +23,29 @@ const cases: { name: string; code: string; expect: TestVerdict | "COMPILE_ERROR"
   { name: "read-only fs", code: "open('/etc/x','w').write('1')", expect: "RUNTIME_ERROR" },
   { name: "fork bomb", code: "import os\nwhile True:\n  try: os.fork()\n  except OSError: pass", expect: "TIME_LIMIT" },
   { name: "output flood", code: "import sys\nwhile True: sys.stdout.write('x'*65536)", expect: "RUNTIME_ERROR" },
+  // The harness keeps expected outputs in memory: the submission must not be able to read it.
+  {
+    name: "harness memory",
+    code: "import os\ntry:\n  open(f'/proc/{os.getppid()}/mem','rb').read(1)\n  print('open')\nexcept OSError:\n  print('blocked')",
+    expect: "ACCEPTED",
+    tests: probe,
+  },
+  {
+    name: "harness fds",
+    code: "import os\ntry:\n  os.listdir(f'/proc/{os.getppid()}/fd')\n  print('open')\nexcept OSError:\n  print('blocked')",
+    expect: "ACCEPTED",
+    tests: probe,
+  },
 ];
 
 let failed = 0;
 const started = Date.now();
 await Promise.all(
   cases.map(async (c) => {
-    const r = await ex.run({ language: "python", code: c.code, timeLimitMs: 1000, memoryLimitMb: 256, tests, stopOnFirstFailure: true, returnOutput: false });
+    const r = await ex.run({ language: "python", code: c.code, timeLimitMs: 1000, memoryLimitMb: 256, tests: c.tests ?? tests, stopOnFirstFailure: true, returnOutput: false });
     const got = r.internalError ? `INTERNAL(${r.internalError})` : r.compileError ? "COMPILE_ERROR" : (r.tests.find((t) => t.verdict !== "ACCEPTED")?.verdict ?? "ACCEPTED");
     const ok = got === c.expect;
+    if (!ok && r.tests[0]?.stdout) console.log(r.tests[0].stdout);
     if (!ok) failed++;
     console.log(`${ok ? "PASS" : "FAIL"}  ${c.name.padEnd(14)} expected ${c.expect.padEnd(14)} got ${got}`);
   }),
