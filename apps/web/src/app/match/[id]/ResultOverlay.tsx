@@ -91,7 +91,11 @@ export function ResultOverlay({
     };
   }, []);
 
-  const tone = me.result === "WIN" && result.endReason !== "ABORTED" ? "text-good" : me.result === "LOSS" ? "text-bad" : "text-ink";
+  const won = me.result === "WIN" && result.endReason !== "ABORTED";
+  const tone = won
+    ? "bg-gradient-to-r from-accent to-[#ffc24b] bg-clip-text text-transparent"
+    : me.result === "LOSS" ? "text-bad" : "text-ink";
+  const glow = won ? "bg-accent/25" : me.result === "LOSS" ? "bg-bad/15" : "bg-white/5";
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose}>
@@ -101,10 +105,11 @@ export function ResultOverlay({
         aria-modal="true"
         aria-labelledby="result-headline"
         aria-describedby="result-reason"
-        className="w-full max-w-lg rounded-xl border border-line bg-surface p-7 shadow-2xl"
+        className="rise relative w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-surface p-7 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <p id="result-headline" className={`text-center text-4xl font-semibold tracking-tight ${tone}`}>{headline}</p>
+        <div aria-hidden className={`pointer-events-none absolute -top-20 left-1/2 h-40 w-80 -translate-x-1/2 rounded-full blur-3xl ${glow}`} />
+        <p id="result-headline" className={`relative text-center font-display text-5xl font-bold tracking-tight ${tone}`}>{headline}</p>
         <p id="result-reason" className="mt-2 text-center text-sm text-muted">
           {REASON[result.endReason]}
         </p>
@@ -157,7 +162,7 @@ export function ResultOverlay({
         )}
 
         <div className="mt-4 flex gap-2">
-          <Link href="/play" className="flex-1 rounded-lg bg-accent py-2.5 text-center font-medium text-accent-ink hover:bg-white">
+          <Link href="/play" className="flex-1 rounded-lg bg-accent py-2.5 text-center font-medium text-accent-ink hover:bg-accent-hover">
             Play again
           </Link>
           <Link href={`/matches/${matchId}`} className="flex-1 rounded-lg border border-line py-2.5 text-center hover:bg-surface-2">
@@ -194,7 +199,7 @@ function RematchBar({
         <p className="min-w-0 flex-1">
           <span className="font-medium">{opponentName}</span> wants a rematch{left}
         </p>
-        <button onClick={onRematch} className={`${btn} bg-accent text-accent-ink hover:bg-white`}>
+        <button onClick={onRematch} className={`${btn} bg-accent text-accent-ink hover:bg-accent-hover`}>
           Accept
         </button>
         <button onClick={onDecline} className={`${btn} border border-line hover:bg-surface`}>

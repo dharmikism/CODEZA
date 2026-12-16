@@ -80,7 +80,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           />
         </label>
         {error && <p className="rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad">{error}</p>}
-        <button disabled={busy} className="w-full rounded-lg bg-accent py-2.5 font-medium text-accent-ink hover:bg-white disabled:opacity-60">
+        <button disabled={busy} className="w-full rounded-lg bg-accent py-2.5 font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60">
           {busy ? "…" : mode === "login" ? "Log in" : "Sign up"}
         </button>
         {mode === "signup" && (

@@ -478,7 +478,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
             <button
               onClick={submit}
               disabled={!live || !!busy || pending || solved}
-              className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-accent-ink hover:bg-white disabled:opacity-40"
+              className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-40"
             >
               {pending ? "Judging…" : solved ? "Solved" : "Submit"}
             </button>
@@ -599,12 +599,14 @@ function TopBar(props: {
     d === null ? null : <span className={d > 0 ? "text-good" : d < 0 ? "text-bad" : "text-faint"}> ({d > 0 ? "+" : d < 0 ? "−" : "±"}{Math.abs(d)})</span>;
 
   return (
-    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-line bg-surface px-4 py-2.5">
+    <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-line bg-surface px-4 py-2.5">
+      {/* You on the left in orange, your rival on the right in blue. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-accent/70 via-transparent to-rival/70" />
       <div className="flex min-w-0 items-center gap-3">
         <TierBadge tier={meNow.tier} />
         <div className="min-w-0">
           <p className="truncate font-medium">
-            {state.me.username} <span className="text-xs text-faint">(you)</span>
+            {state.me.username} <span className="text-xs font-normal text-accent">you</span>
           </p>
           <p className="text-xs text-muted">
             {Math.round(meNow.rating)}
@@ -617,7 +619,7 @@ function TopBar(props: {
 
       <div className="text-center">
         {live ? (
-          <p className={`font-mono text-3xl font-semibold tabular-nums ${urgent ? "text-bad" : ""}`}>
+          <p className={`font-display text-3xl font-bold tabular-nums ${urgent ? "animate-pulse text-bad" : ""}`}>
             {mm}:{ss}
           </p>
         ) : (
@@ -648,7 +650,7 @@ function TopBar(props: {
           </p>
           <div className="mt-1 ml-auto h-1 w-36 overflow-hidden rounded-full bg-surface-2" title="Most hidden tests passed in one submission">
             <div
-              className={`h-full rounded-full ${opp?.solved ? "bg-good" : "bg-info"}`}
+              className={`h-full rounded-full ${opp?.solved ? "bg-good" : "bg-rival"}`}
               style={{ width: `${((opp?.bestPassed ?? 0) / total) * 100}%` }}
             />
           </div>

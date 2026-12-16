@@ -11,10 +11,10 @@ export interface RatingPoint {
 }
 
 // Darker step of the brand lime, validated for the dark surface (lightness band, chroma, 3:1 contrast).
-const LINE = "#80b02a";
-const SURFACE = "#11141a";
-const GRID = "#232936";
-const INK_MUTED = "#8a93a6";
+const LINE = "#ff6b2c"; // accent
+const SURFACE = "#111114";
+const GRID = "#26262c";
+const INK_MUTED = "#a1a1aa";
 const H = 180;
 const PAD = { top: 14, right: 16, bottom: 22, left: 44 };
 

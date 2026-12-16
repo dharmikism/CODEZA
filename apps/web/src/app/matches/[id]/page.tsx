@@ -136,7 +136,7 @@ export default async function MatchSummaryPage({ params }: { params: Promise<{ i
       </section>
 
       <div className="mt-8 flex gap-3">
-        <Link href="/play" className="rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-ink hover:bg-white">
+        <Link href="/play" className="rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-ink hover:bg-accent-hover">
           Play again
         </Link>
         {isPlayer && (

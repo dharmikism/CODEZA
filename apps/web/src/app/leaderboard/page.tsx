@@ -42,7 +42,18 @@ export default async function LeaderboardPage() {
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.id} className={`border-t border-line ${r.id === session?.userId ? "bg-accent/5" : "hover:bg-surface/60"}`}>
-                  <td className="px-4 py-2.5 font-mono text-faint">{i + 1}</td>
+                  <td className="px-4 py-2.5">
+                    {i < 3 ? (
+                      <span
+                        className={`grid h-6 w-6 place-items-center rounded-full font-display text-xs font-bold text-bg ${["bg-[#ffc24b]", "bg-[#cbd5e1]", "bg-[#e0915a]"][i]}`}
+                        title={["First", "Second", "Third"][i]}
+                      >
+                        {i + 1}
+                      </span>
+                    ) : (
+                      <span className="pl-1.5 font-mono text-faint">{i + 1}</span>
+                    )}
+                  </td>
                   <td className="px-4 py-2.5">
                     <Link href={`/profile/${r.username}`} className="flex items-center gap-3 hover:underline underline-offset-4">
                       <TierBadge tier={tierOf(r.rating, r.rd)} size="sm" />

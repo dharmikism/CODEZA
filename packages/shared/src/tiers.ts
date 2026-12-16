@@ -37,15 +37,16 @@ export function tierProgress(rating: number, rd: number): number {
   return (c - lo) / TIER_STEP;
 }
 
-/** A hue per tier for UI badges: Z is grey-blue, A is gold. */
+/**
+ * A colour per tier for UI badges: one smooth ramp up the ladder, from teal at Z through
+ * blue, violet and pink to gold at A, so every letter is distinct and higher looks hotter.
+ */
 export function tierColor(letter: string): string {
-  const i = TIER_LETTERS.indexOf(letter);
-  if (i >= 25) return "#f5c542";
-  if (i >= 22) return "#ff7a59";
-  if (i >= 18) return "#c77dff";
-  if (i >= 13) return "#4dabf7";
-  if (i >= 7) return "#38d9a9";
-  return "#9aa5b1";
+  const i = Math.max(0, TIER_LETTERS.indexOf(letter));
+  const t = i / (TIER_LETTERS.length - 1);
+  const hue = Math.round((175 + t * 230) % 360); // 175 (teal) → 405 = 45 (gold)
+  const light = Math.round(62 + t * 6);
+  return `hsl(${hue} 80% ${light}%)`;
 }
 
 /** Conservative-rating range of tier index i: [min, max). null means unbounded. */

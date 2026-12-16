@@ -122,7 +122,9 @@ export function PlayClient() {
   const linkLeft = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
 
   return (
-    <section className="relative overflow-hidden rounded-xl border border-line bg-surface p-10">
+    <section className="relative overflow-hidden rounded-2xl border border-line bg-surface p-10">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent" />
+      <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 h-48 w-96 -translate-x-1/2 rounded-full bg-accent/10 blur-3xl" />
       <div className="flex flex-col items-center text-center">
         {status.state === "searching" ? (
           <>
@@ -131,7 +133,7 @@ export function PlayClient() {
                 {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
               </span>
             </div>
-            <h1 className="mt-8 text-2xl font-semibold">Looking for an opponent…</h1>
+            <h1 className="mt-8 text-3xl font-bold">Looking for an opponent…</h1>
             <p className="mt-2 text-sm text-muted">
               Rating window ±{status.window ?? 100} · {status.playersInQueue ?? 1} in queue
             </p>
@@ -142,14 +144,15 @@ export function PlayClient() {
           </>
         ) : (
           <>
-            <h1 className="mt-4 text-2xl font-semibold">Ranked match</h1>
-            <p className="mt-2 max-w-md text-sm text-muted">
-              15 minutes, one Python problem, hidden tests. First to pass every test wins. Paste events and tab switches are logged.
+            <p className="relative text-xs font-medium text-accent">Ranked · 1v1 · Python</p>
+            <h1 className="relative mt-2 text-4xl font-bold">Ready to race?</h1>
+            <p className="relative mt-3 max-w-md text-sm text-muted">
+              15 minutes, one problem, hidden tests. First to pass every test wins. Pasting from outside the editor is off, and tab switches are logged.
             </p>
             <button
               onClick={join}
               disabled={!connected}
-              className="mt-8 rounded-lg bg-accent px-8 py-3 font-medium text-accent-ink hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="relative mt-8 rounded-xl bg-accent px-10 py-3.5 text-lg font-semibold text-accent-ink shadow-lg shadow-accent/25 transition hover:-translate-y-0.5 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
             >
               {connected ? "Find match" : "Connecting…"}
             </button>
@@ -157,7 +160,7 @@ export function PlayClient() {
         )}
         {error && <p className="mt-4 text-sm text-bad">{error}</p>}
         {!connected && socket && (
-          <p className="mt-4 text-xs text-faint">Can&apos;t reach the match server. Is `npm run dev` running?</p>
+          <p className="mt-4 text-xs text-faint">Can&apos;t reach the match server. Retrying…</p>
         )}
 
         <div className="mt-8 w-full max-w-md border-t border-line pt-6">

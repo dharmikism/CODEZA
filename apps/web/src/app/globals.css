@@ -1,27 +1,43 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #0b0b0c;
-  --color-surface: #111113;
-  --color-surface-2: #19191c;
-  --color-line: #26262a;
-  --color-ink: #ececee;
+  --color-bg: #09090b;
+  --color-surface: #111114;
+  --color-surface-2: #18181c;
+  --color-line: #26262c;
+  --color-ink: #f2f2f4;
   --color-muted: #a1a1aa;
   --color-faint: #6b6b74;
-  --color-accent: #f4f4f5;
-  --color-accent-ink: #0b0b0c;
+  /* Signature colour: a hot orange, used sparingly (primary actions, you, live things). */
+  --color-accent: #ff6b2c;
+  --color-accent-hover: #ff8550;
+  --color-accent-ink: #1a0b03;
+  --color-rival: #5b8cff;
   --color-good: #4ade80;
   --color-bad: #f87171;
   --color-warn: #fbbf24;
   --color-info: #7aa7ff;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: var(--font-display-face), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 html,
 body {
   background: var(--color-bg);
   color: var(--color-ink);
+}
+
+/* A faint warm glow at the top of every page. */
+body {
+  background-image: radial-gradient(1100px 420px at 50% -180px, rgb(255 107 44 / 0.09), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+h1,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
 
 body {
@@ -92,6 +108,42 @@ body {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  border: 1px solid var(--color-faint);
+  border: 2px solid var(--color-accent);
   animation: pulse-ring 1.6s ease-out infinite;
+}
+
+/* Dotted grid behind the landing hero, fading out at the edges. */
+.hero-grid {
+  background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black, transparent);
+}
+
+/* Landing match preview */
+@keyframes fill-a {
+  0%, 8% { width: 8%; }
+  45% { width: 58%; }
+  70%, 100% { width: 100%; }
+}
+@keyframes fill-b {
+  0%, 8% { width: 4%; }
+  50% { width: 50%; }
+  100% { width: 75%; }
+}
+@keyframes blink {
+  50% { opacity: 0; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.fill-a { animation: fill-a 7s ease-in-out infinite; }
+.fill-b { animation: fill-b 7s ease-in-out infinite; }
+.caret { animation: blink 1s step-end infinite; }
+.rise { animation: rise 0.5s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fill-a, .fill-b, .caret, .rise, .pulse-ring::before { animation: none; }
+  .fill-a { width: 100%; }
+  .fill-b { width: 75%; }
 }
