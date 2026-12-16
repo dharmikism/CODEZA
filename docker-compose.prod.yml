@@ -1,0 +1,138 @@
+# Production: Codeza on one server, reachable at https://$DOMAIN.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# deploy/install.sh sets everything up on a fresh Ubuntu server and writes the .env this
+# file reads (DOMAIN, POSTGRES_PASSWORD, JWT_SECRET, ...). Only Caddy is exposed (ports 80
+# and 443): it gets the HTTPS certificate, proxies /socket.io/ to the realtime server and
+# everything else to the web app. Postgres, web and realtime are reachable only inside Docker.
+
+name: codeza
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "3"
+
+x-app: &app
+  image: codeza-app:latest
+  restart: unless-stopped
+  env_file: .env
+  logging: *logging
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://codeza:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/codeza?schema=public
+  WEB_ORIGIN: https://${DOMAIN:?set DOMAIN in .env}
+  TRUST_PROXY: "true"
+  COOKIE_SECURE: "true"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: codeza
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: codeza
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codeza -d codeza"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  # Sandbox image for submissions. Builds, prints the Python version and exits.
+  runner:
+    image: codeza-runner:latest
+    build: ./runner
+    entrypoint: ["python3", "--version"]
+
+  # Applies database migrations and loads the problems, then exits. Runs on every deploy.
+  migrate:
+    <<: *app
+    build:
+      context: .
+      args:
+        # Empty: the browser reaches Socket.IO on the site's own domain, through Caddy.
+        NEXT_PUBLIC_REALTIME_URL: ""
+    restart: "no"
+    command: sh -c "npm run migrate:deploy -w @codeza/db && npm run seed -w @codeza/db"
+    environment: *app-env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres:
+        condition: service_healthy
+      runner:
+        condition: service_completed_successfully
+
+  realtime:
+    <<: *app
+    command: npx tsx apps/realtime/src/index.ts
+    environment:
+      <<: *app-env
+      REALTIME_PORT: "4000"
+    volumes:
+      # Lets the judge start one sandbox container per submission on this server's Docker.
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    <<: *app
+    command: npm run start -w @codeza/web
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+      - realtime
+    logging: *logging
+
+  # Dumps the database once a day into ./backups and keeps the last 14 days.
+  # Copy that folder somewhere else now and then: a backup on the same server dies with it.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./backups:/backups
+    entrypoint:
+      - sh
+      - -c
+      - |
+        until pg_isready -h postgres -U codeza -q; do sleep 5; done
+        while true; do
+          pg_dump -h postgres -U codeza codeza | gzip > /backups/codeza-$$(date +%F).sql.gz
+          find /backups -name 'codeza-*.sql.gz' -mtime +14 -delete
+          sleep 86400
+        done
+    depends_on:
+      - postgres
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:

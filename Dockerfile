@@ -12,6 +12,10 @@ COPY --from=docker:27-cli /usr/local/bin/docker /usr/local/bin/docker
 
 WORKDIR /app
 COPY . .
+# Where browsers reach Socket.IO. Baked into the web bundle at build time.
+# Empty = same domain as the site (production, where Caddy proxies /socket.io to the realtime server).
+ARG NEXT_PUBLIC_REALTIME_URL=http://localhost:4000
+ENV NEXT_PUBLIC_REALTIME_URL=$NEXT_PUBLIC_REALTIME_URL
 RUN npm ci --no-audit --no-fund \
  && NEXT_TELEMETRY_DISABLED=1 npm run build -w @codeza/web
 

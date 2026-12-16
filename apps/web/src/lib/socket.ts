@@ -11,7 +11,9 @@ let socket: CodezaSocket | null = null;
 /** One socket per tab, authenticated with a fresh short-lived token on every (re)connect. */
 export function getSocket(): CodezaSocket {
   if (socket) return socket;
-  socket = io(process.env.NEXT_PUBLIC_REALTIME_URL ?? "http://localhost:4000", {
+  // Empty URL: the realtime server sits behind the same domain (production, /socket.io proxied).
+  const url = process.env.NEXT_PUBLIC_REALTIME_URL;
+  const opts: Parameters<typeof io>[1] = {
     transports: ["websocket"],
     reconnectionDelayMax: 4000,
     auth: (cb) => {
@@ -20,7 +22,8 @@ export function getSocket(): CodezaSocket {
         .then((d: { token?: string } | null) => cb({ token: d?.token ?? "" }))
         .catch(() => cb({ token: "" }));
     },
-  });
+  };
+  socket = url ? io(url, opts) : io(opts);
   socket.on("connect_error", (err) => {
     // Middleware rejections are not retried automatically; retry slowly in case the token was just stale.
     if (err.message === "unauthorized") setTimeout(() => socket?.connect(), 5000);

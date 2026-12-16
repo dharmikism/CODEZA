@@ -47,6 +47,11 @@ export default async function Home() {
           How ranks work
         </Link>
       </p>
+      <footer className="mt-16 flex gap-4 border-t border-line pt-6 text-sm text-faint">
+        <span>Codeza</span>
+        <Link href="/terms" className="hover:text-ink">Terms</Link>
+        <Link href="/privacy" className="hover:text-ink">Privacy</Link>
+      </footer>
     </main>
   );
 }

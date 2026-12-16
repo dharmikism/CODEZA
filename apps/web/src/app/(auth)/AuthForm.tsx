@@ -83,6 +83,13 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         <button disabled={busy} className="w-full rounded-lg bg-accent py-2.5 font-medium text-accent-ink hover:bg-white disabled:opacity-60">
           {busy ? "…" : mode === "login" ? "Log in" : "Sign up"}
         </button>
+        {mode === "signup" && (
+          <p className="text-center text-xs text-faint">
+            By signing up you agree to the{" "}
+            <Link href="/terms" className="underline decoration-faint underline-offset-4 hover:text-ink">terms</Link> and{" "}
+            <Link href="/privacy" className="underline decoration-faint underline-offset-4 hover:text-ink">privacy policy</Link>.
+          </p>
+        )}
       </form>
       <p className="mt-6 text-center text-sm text-muted">
         {mode === "login" ? (

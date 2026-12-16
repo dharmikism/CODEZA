@@ -9,6 +9,8 @@ export interface DockerExecutorOptions {
   dockerBin?: string;
   /** Extra memory for the harness process itself, on top of the per-test limit. */
   harnessOverheadMb?: number;
+  /** Container runtime, e.g. "runsc" (gVisor) for a second wall around untrusted code. Default: RUNNER_RUNTIME, else Docker's default. */
+  runtime?: string;
 }
 
 /**
@@ -21,11 +23,13 @@ export class DockerExecutor implements Executor {
   private readonly docker: string;
   private readonly overhead: number;
   private readonly sem: Semaphore;
+  private readonly runtime: string;
 
   constructor(opts: DockerExecutorOptions = {}) {
     this.image = opts.image ?? process.env.RUNNER_IMAGE ?? "codeza-runner:latest";
     this.docker = opts.dockerBin ?? "docker";
     this.overhead = opts.harnessOverheadMb ?? 128;
+    this.runtime = (opts.runtime ?? process.env.RUNNER_RUNTIME ?? "").trim();
     this.sem = new Semaphore(opts.concurrency ?? Number(process.env.JUDGE_CONCURRENCY ?? 4));
   }
 
@@ -69,6 +73,7 @@ export class DockerExecutor implements Executor {
       "--memory-swap", `${memMb}m`,
       "--cpus", "1",
       "--ulimit", "nofile=128:128",
+      ...(this.runtime ? ["--runtime", this.runtime] : []),
       this.image,
     ];
     // Worst case: every test hits the wall-clock guard in the harness, plus container start-up.

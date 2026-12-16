@@ -4,11 +4,13 @@ import { SignJWT, jwtVerify } from "jose";
 export const SESSION_COOKIE = "codeza_session";
 const SESSION_DAYS = 30;
 
+const DEV_SECRET = "dev-only-change-me-to-a-long-random-string";
+
 function key() {
   const secret = process.env.JWT_SECRET;
   // Never sign sessions with the public development secret in production.
-  if (!secret && process.env.NODE_ENV === "production") throw new Error("JWT_SECRET must be set in production");
-  return new TextEncoder().encode(secret ?? "dev-only-change-me-to-a-long-random-string");
+  if (process.env.NODE_ENV === "production" && (!secret || (secret === DEV_SECRET && process.env.ALLOW_DEV_SECRET !== "true"))) throw new Error("JWT_SECRET must be set to a long random value in production");
+  return new TextEncoder().encode(secret ?? DEV_SECRET);
 }
 
 export interface Session {

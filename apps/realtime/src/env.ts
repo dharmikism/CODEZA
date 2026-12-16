@@ -14,8 +14,8 @@ const DEV_SECRET = "dev-only-change-me-to-a-long-random-string";
 if (!process.env.JWT_SECRET) {
   if (process.env.NODE_ENV === "production") throw new Error("JWT_SECRET must be set in production");
   console.warn("[realtime] JWT_SECRET is not set; using the development secret");
-} else if (process.env.JWT_SECRET === DEV_SECRET && process.env.NODE_ENV === "production") {
-  console.warn("[realtime] JWT_SECRET is the development default. Set a long random value before exposing this server.");
+} else if (process.env.JWT_SECRET === DEV_SECRET && process.env.NODE_ENV === "production" && process.env.ALLOW_DEV_SECRET !== "true") {
+  throw new Error("JWT_SECRET is the public development default. Set a long random value in production.");
 }
 
 export const env = {
