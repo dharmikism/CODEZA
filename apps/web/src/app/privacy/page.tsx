@@ -11,6 +11,7 @@ export default function PrivacyPage() {
         <ul>
           <li><strong className="text-ink">Account:</strong> your username, email address and a hash of your password (never the password itself).</li>
           <li><strong className="text-ink">Games:</strong> your matches, the code you run and submit, results, rating and rank.</li>
+          <li>For daily practice, we record the date and time of your first accepted submission each day. Your streak and recent solve dates appear on your public profile. Daily code runs in the judge and drafts stay on your device.</li>
           <li><strong className="text-ink">Fair-play log:</strong> during a match, pastes (their size, not their content), tab switches and time away from the match window.</li>
         </ul>
       </section>
@@ -27,7 +28,7 @@ export default function PrivacyPage() {
       </section>
       <section>
         <h2>Other services</h2>
-        <p>The code editor is loaded from the jsDelivr network, which sees your IP address when the editor loads. IP addresses are also used, in memory only, to limit login and sign-up attempts.</p>
+        <p>Codeza serves the editor and fonts directly. We use IP addresses in memory to limit login and sign-up attempts.</p>
       </section>
       <section>
         <h2>How long, and deleting it</h2>

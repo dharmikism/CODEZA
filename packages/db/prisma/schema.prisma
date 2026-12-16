@@ -31,6 +31,7 @@ model User {
   submissions      Submission[]
   antiCheatEvents  AntiCheatEvent[]
   authoredProblems Problem[]        @relation("ProblemAuthor")
+  dailySolves      DailySolve[]
 
   @@index([rating])
 }
@@ -66,11 +67,32 @@ model Problem {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  testCases    TestCase[]
-  matchPlayers MatchPlayer[]
-  submissions  Submission[]
+  testCases       TestCase[]
+  matchPlayers    MatchPlayer[]
+  submissions     Submission[]
+  dailyChallenges DailyChallenge[]
 
   @@index([status, difficulty])
+}
+
+/// The London calendar day (YYYY-MM-DD) pins the choice across restarts and seed updates.
+model DailyChallenge {
+  day       String       @id
+  problemId String
+  problem   Problem      @relation(fields: [problemId], references: [id])
+  solves    DailySolve[]
+}
+
+/// Only a successful full submission earns a day. Practice code stays out of match history.
+model DailySolve {
+  userId    String
+  day       String
+  solvedAt  DateTime       @default(now())
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge DailyChallenge @relation(fields: [day], references: [day])
+
+  @@id([userId, day])
+  @@index([day])
 }
 
 model TestCase {

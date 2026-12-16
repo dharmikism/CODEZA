@@ -61,6 +61,9 @@ async function main() {
 
   try {
     await a.goto(BASE);
+    await a.getByRole("link", { name: /Daily problem/ }).first().waitFor();
+    if (await a.getByRole("link", { name: /Preview tier [A-Z] banner/ }).count() !== 26) throw new Error("rank gallery incomplete");
+    await a.evaluate(() => document.fonts.ready);
     await shot(a, "landing");
 
     // Sign up both players through the form.
@@ -87,6 +90,7 @@ async function main() {
 
     await a.waitForSelector("text=Examples", { timeout: 30_000 });
     await b.waitForSelector("text=Examples", { timeout: 30_000 });
+    if (await a.getByText("Practice hint").count()) throw new Error("practice hint in a rated game");
     await a.waitForFunction(() => (window as any).monaco?.editor?.getModels?.().length > 0, null, { timeout: 60_000 });
     await shot(a, "match-start");
 
@@ -205,7 +209,7 @@ async function main() {
     await Promise.all([inNewMatch(a), inNewMatch(b)]);
     const rematchId = a.url().split("/match/")[1];
     if (b.url().split("/match/")[1] !== rematchId) throw new Error("players landed in different rematches");
-    await a.waitForSelector("text=15:", { timeout: 20_000 });
+    await a.waitForSelector('button:has-text("forfeit")', { timeout: 20_000 });
     ok("rematch: offer, accept, both players moved to the new match");
     b.once("dialog", (d) => d.accept());
     await b.click('button:has-text("forfeit")');
@@ -222,10 +226,44 @@ async function main() {
     await a.goto(`${BASE}/profile/${players[0].username}`);
     await a.waitForSelector("text=Recent matches");
     await shot(a, "profile");
+    const banner = a.locator("main [data-banner]");
+    const profileTier = await banner.getAttribute("data-banner");
+    if (!profileTier || !/^[A-Z]$/.test(profileTier)) throw new Error("missing profile rank banner");
+    await banner.getByRole("link", { name: new RegExp(`^Tier ${profileTier}`) }).click();
+    const preview = a.getByRole("combobox", { name: "Preview tier" });
+    if (await preview.inputValue() !== profileTier) throw new Error("banner preview opened on a different tier");
+    await preview.selectOption("Z");
+    await a.locator('#banners [data-banner="Z"]').waitFor();
+    await a.getByRole("button", { name: "Higher tier" }).click();
+    await a.locator('#banners [data-banner="Y"]').waitFor();
+    if (new URL(a.url()).searchParams.get("tier") !== "Y") throw new Error("tier preview URL is stale");
+    await a.getByRole("link", { name: "View tier Y players" }).click();
+    await a.waitForURL("**/leaderboard?tier=Y");
+    const tierFilter = a.getByRole("combobox", { name: "Filter by tier" });
+    if (await tierFilter.inputValue() !== "Y") throw new Error("preview opened the wrong leaderboard tier");
+    await tierFilter.selectOption(profileTier);
+    await a.getByRole("button", { name: "Search" }).click();
+    await a.locator("tbody").getByText(players[0].username, { exact: true }).waitFor();
+    ok("profile opens its rank banner and the preview changes tiers");
     await a.goto(`${BASE}/leaderboard`);
     await a.waitForSelector(`text=${players[0].username}`);
     await shot(a, "leaderboard");
     ok("summary, profile and leaderboard render");
+
+    const search = a.getByRole("searchbox", { name: "Search players by username" });
+    await search.fill(players[1].username.toUpperCase());
+    await search.press("Enter");
+    await a.waitForURL((url) => url.searchParams.get("q") === players[1].username.toUpperCase());
+    const results = a.locator("tbody tr");
+    await results.getByText(players[1].username, { exact: true }).waitFor();
+    if (await results.count() !== 1) throw new Error("leaderboard did not filter to the opponent");
+    await search.fill("no-such-player");
+    await a.getByRole("button", { name: "Search" }).click();
+    await a.getByText(/No ranked players found/).waitFor();
+    await a.getByRole("link", { name: "Clear search" }).click();
+    await a.waitForURL((url) => url.pathname === "/leaderboard" && !url.search);
+    if (await search.inputValue()) throw new Error("clearing the leaderboard left the query in the field");
+    ok("leaderboard search, empty results and clearing");
 
     // Open-redirect guard: a backslash path must not leave the site after login.
     await b.goto(`${BASE}/login?next=${encodeURIComponent("/\\example.com")}`);

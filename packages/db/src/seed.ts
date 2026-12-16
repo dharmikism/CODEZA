@@ -38,6 +38,19 @@ function seedOf(slug: string) {
 const norm = (s: string) => s.split(/\s+/).filter(Boolean).join(" ");
 
 async function main() {
+  if (process.argv.includes("--if-missing")) {
+    const available = await prisma.problem.count({
+      where: {
+        slug: { in: PROBLEMS.map((p) => p.slug) }, source: "SEED", status: "ACCEPTED",
+        testCases: { some: { isSample: false } },
+      },
+    });
+    if (available === PROBLEMS.length) {
+      console.log(`All ${available} problems are already available.`);
+      await prisma.$disconnect();
+      return;
+    }
+  }
   const executor = new DockerExecutor({ concurrency: 4 });
   let failed = 0;
 

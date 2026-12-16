@@ -47,6 +47,10 @@ export function PlayClient() {
     };
     // The server drops a link when its creator has no connection left.
     const onDisconnect = () => {
+      if (searching.current && !matched.current) {
+        setStatus({ state: "idle" });
+        setError("Connection lost. Find a match again once you reconnect.");
+      }
       if (!challengeCode.current) return;
       setChallenge(null);
       setChallengeNote("Connection lost, so the link stopped working. Create a new one.");
@@ -137,7 +141,7 @@ export function PlayClient() {
             <p className="mt-2 text-sm text-muted">
               Rating window ±{status.window ?? 100} · {status.playersInQueue ?? 1} in queue
             </p>
-            <p className="mt-1 text-xs text-faint">Testing alone? Open a second account in a private window and queue there too.</p>
+            <p className="mt-1 text-xs text-muted">The rating range widens every five seconds.</p>
             <button onClick={leave} className="mt-8 rounded-lg border border-line px-5 py-2.5 text-sm hover:bg-surface-2">
               Cancel
             </button>

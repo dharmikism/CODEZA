@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@codeza/db";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/session";
 import { clientIp, ipLimit, isLimited, rateLimit, recordHit } from "@/lib/rateLimit";
+import { usernameFilter } from "@/lib/username";
 
 const Body = z.object({
   login: z.string().trim().min(1, "Enter your username or email"),
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
   const user = await prisma.user.findFirst({
     where: login.includes("@")
       ? { email: login.toLowerCase() }
-      : { username: { equals: login, mode: "insensitive" } },
+      : { username: usernameFilter(login) },
   });
   // Compare even when the user is missing, so timing does not reveal which usernames exist.
   const ok = await bcrypt.compare(password, user?.passwordHash ?? "$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinva");

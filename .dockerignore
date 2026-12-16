@@ -1,6 +1,14 @@
 **/node_modules
+apps/web/public/monaco
 **/.next
+**/*.tsbuildinfo
 .git
-.env
+Microsoft
+**/.env
+**/.env.*
+backups
+*.sql.gz
+*.tar.gz
+*.tar.gz.*
 screenshots
 *.log

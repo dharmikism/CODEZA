@@ -1,5 +1,17 @@
 # Progress log
 
+## Daily practice and launch update
+
+- Added a shared daily challenge with a London midnight reset, local drafts, practice hints, hidden tests, streaks, and an activity calendar.
+- Seven of 21 seed problems have UK settings. They include London Fare Cap, Cornwall Coast Walks, Last Train to Edinburgh, Cardiff Choir, Belfast Bike Boats, York Canal Locks and Skye Trail Stewards.
+- Added a London skyline on the daily card. Expired challenges preserve the editor and pending verdicts. After a lost connection players can retry as soon as the judge reconnects.
+- Added 26 profile banners, a rank preview gallery, global player search, tier filters and shareable leaderboard pages.
+- Ranked matches avoid today's daily prompt and favour problems neither player has recently played or solved. Cancelled searches stay cancelled while the server creates other matches.
+- Bundled fonts and Monaco locally. Added [archive deployment](docs/DEPLOY.md), checksum generation, readiness checks, backup verification and browser tests. Concurrent signups now enforce case-insensitive name uniqueness in PostgreSQL.
+- See the [next release ideas](docs/ROADMAP.md).
+
+## Original build
+
 Built overnight on 2026-12-16 from the approved architecture proposal.
 
 ## Decisions made without you (easy to change)

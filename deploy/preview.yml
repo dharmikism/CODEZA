@@ -1,0 +1,25 @@
+# Local rehearsal of the production stack. Only Caddy listens on the host.
+# Use through npm run preview so the project name and credentials stay isolated.
+x-preview: &preview
+  image: codeza-app:preview
+  env_file: !override [.env.preview]
+
+services:
+  runner:
+    image: codeza-runner:preview
+  migrate: *preview
+  realtime:
+    <<: *preview
+    environment:
+      WEB_ORIGIN: http://localhost:3100
+  web:
+    <<: *preview
+    environment:
+      COOKIE_SECURE: "false"
+  caddy:
+    environment:
+      DOMAIN: http://localhost
+    ports: !override
+      - "127.0.0.1:3100:80"
+  backup:
+    profiles: [disabled-in-preview]

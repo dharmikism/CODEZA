@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@codeza/db";
-import { conservativeRating, effectiveRd, tierOf, tierProgress, TIER_LETTERS } from "@codeza/shared";
+import { effectiveRd, tierColor } from "@codeza/shared";
 import { getCurrentUser } from "@/lib/auth";
-import { TierBadge } from "@/components/TierBadge";
+import { RankBanner } from "@/components/RankBanner";
+import { LANDSCAPES, rankProgress } from "@/lib/rankBanner";
 import { timeAgo } from "@/components/format";
 import { PlayClient } from "./PlayClient";
+import { DailyCard } from "@/components/DailyCard";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +15,7 @@ export default async function PlayPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/play");
   const rd = effectiveRd(user);
-  const tier = tierOf(user.rating, rd);
-  const next = TIER_LETTERS[TIER_LETTERS.indexOf(tier) + 1];
-  const progress = tierProgress(user.rating, rd);
+  const { tier, next, progress, score } = rankProgress(user.rating, rd);
   const recent = await prisma.matchPlayer.findMany({
     where: { userId: user.id, match: { status: { not: "ACTIVE" } } },
     orderBy: { match: { startedAt: "desc" } },
@@ -29,6 +29,7 @@ export default async function PlayPage() {
     <main className="mx-auto grid max-w-5xl gap-6 px-4 py-12 md:grid-cols-[1fr_300px]">
       <div className="min-w-0 space-y-6">
         <PlayClient />
+        <DailyCard userId={user.id} />
         <section>
           <div className="mb-3 flex items-baseline justify-between">
             <h2 className="font-display text-lg font-semibold">Recent matches</h2>
@@ -69,15 +70,14 @@ export default async function PlayPage() {
           )}
         </section>
       </div>
-      <aside className="h-fit rounded-2xl border border-line bg-surface p-5">
-        <div className="flex items-center gap-4">
-          <TierBadge tier={tier} size="lg" />
-          <div>
-            <p className="text-sm text-muted">Your rank</p>
-            <p className="font-display text-2xl font-bold">Tier {tier}</p>
-          </div>
-        </div>
-        <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
+      <aside className="h-fit overflow-hidden rounded-2xl border border-line bg-surface">
+        <Link href={`/profile/${user.username}`} className="group block">
+          <RankBanner tier={tier}>
+            <p className="text-sm font-medium" style={{ color: tierColor(tier) }}>Tier {tier} · {LANDSCAPES[tier][0]}</p>
+            <h2 className="mt-1 truncate font-display text-2xl font-bold group-hover:underline">{user.username}</h2>
+          </RankBanner>
+        </Link>
+        <dl className="mx-5 grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-lg bg-surface-2 p-3">
             <dt className="text-muted">Rating</dt>
             <dd className="font-mono text-lg">
@@ -93,16 +93,19 @@ export default async function PlayPage() {
           </div>
         </dl>
         {next && (
-          <div className="mt-5">
+          <div className="mx-5 mt-5">
             <div className="mb-1.5 flex justify-between text-xs text-muted">
-              <span>Progress to {next}</span>
-              <span className="font-mono">{Math.round(conservativeRating(user.rating, rd))}</span>
+              <span>{next.points} points to tier {next.tier}</span>
+              <span className="font-mono">{score}</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-              <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(3, progress * 100)}%` }} />
+              <div className="h-full rounded-full" style={{ backgroundColor: tierColor(tier), width: `${progress * 100}%` }} />
             </div>
           </div>
         )}
+        <Link className="mx-5 my-5 block text-sm text-muted hover:text-ink" href={`/ranks?tier=${next?.tier ?? tier}#banners`}>
+          {next ? "Preview next banner" : "Explore rank banners"} →
+        </Link>
       </aside>
     </main>
   );

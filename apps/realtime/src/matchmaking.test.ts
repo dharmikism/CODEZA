@@ -25,6 +25,19 @@ test("closest candidate is chosen", () => {
   assert.deepEqual(pairs.map(([x, y]) => [x.userId, y.userId]), [["a", "c"]]);
 });
 
+test("a cancelled search cannot start a later match from the same queue snapshot", async () => {
+  const pairs: string[] = [];
+  const mm = new Matchmaker(async (a, b) => {
+    pairs.push(a.userId + b.userId);
+    mm.leave("c");
+    mm.join(e("c", 1500, Date.now()));
+  }, () => {});
+  for (const user of ["a", "b", "c", "d"]) mm.join(e(user, 1500));
+  await (mm as unknown as { tick(): Promise<void> }).tick();
+  assert.deepEqual(pairs, ["ab"]);
+  assert.ok(mm.has("c") && mm.has("d"));
+});
+
 test("players being paired are not requeued, and leaving mid-pairing sticks if creation fails", async () => {
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));

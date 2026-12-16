@@ -12,6 +12,10 @@
     "dev": "concurrently -n web,rt -c cyan,magenta \"npm run dev -w @codeza/web\" \"npm run dev -w @codeza/realtime\"",
     "dev:web": "npm run dev -w @codeza/web",
     "dev:realtime": "npm run dev -w @codeza/realtime",
+    "build": "npm run build -w @codeza/web",
+    "package:deploy": "node deploy/package.mjs",
+    "preview": "node deploy/preview.mjs",
+    "preview:stop": "node deploy/preview.mjs stop",
     "db:up": "docker compose up -d --wait postgres",
     "db:migrate": "npm run migrate -w @codeza/db",
     "db:generate": "npm run generate -w @codeza/db",
@@ -24,6 +28,7 @@
     "setup": "npm run env:init && npm run db:up && npm run runner:build && npm run migrate:deploy -w @codeza/db && npm run db:seed",
     "e2e": "npm run e2e -w @codeza/scripts",
     "e2e:ui": "npm run e2e:ui -w @codeza/scripts",
+    "e2e:daily": "npm run e2e:daily -w @codeza/scripts",
     "e2e:edge": "npm run e2e:edge -w @codeza/scripts",
     "env:init": "node -e \"require('fs').existsSync('.env')||require('fs').copyFileSync('.env.example','.env')\"",
     "load": "npm run load -w @codeza/scripts --"

@@ -1,19 +1,25 @@
 @import "tailwindcss";
 
+:root {
+  --font-inter: "Inter Variable";
+  --font-mono-face: "JetBrains Mono Variable";
+  --font-display-face: "Space Grotesk Variable";
+}
+
 @theme {
-  --color-bg: #09090b;
-  --color-surface: #111114;
-  --color-surface-2: #18181c;
-  --color-line: #26262c;
-  --color-ink: #f2f2f4;
-  --color-muted: #a1a1aa;
-  --color-faint: #6b6b74;
+  --color-bg: #0e0f11;
+  --color-surface: #17181b;
+  --color-surface-2: #202125;
+  --color-line: #303135;
+  --color-ink: #f6f4ef;
+  --color-muted: #adaeb6;
+  --color-faint: #92949f;
   /* Signature colour: a hot orange, used sparingly (primary actions, you, live things). */
-  --color-accent: #ff6b2c;
-  --color-accent-hover: #ff8550;
+  --color-accent: #ff6534;
+  --color-accent-hover: #ff9164;
   --color-accent-ink: #1a0b03;
   --color-rival: #5b8cff;
-  --color-good: #4ade80;
+  --color-good: #78db9b;
   --color-bad: #f87171;
   --color-warn: #fbbf24;
   --color-info: #7aa7ff;
@@ -26,12 +32,6 @@ html,
 body {
   background: var(--color-bg);
   color: var(--color-ink);
-}
-
-/* A faint warm glow at the top of every page. */
-body {
-  background-image: radial-gradient(1100px 420px at 50% -180px, rgb(255 107 44 / 0.09), transparent 70%);
-  background-repeat: no-repeat;
 }
 
 h1,
@@ -112,38 +112,53 @@ body {
   animation: pulse-ring 1.6s ease-out infinite;
 }
 
-/* Dotted grid behind the landing hero, fading out at the edges. */
-.hero-grid {
-  background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
-  background-size: 22px 22px;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black, transparent);
+/* Tall lettering and the stepped corners echo the cabinet artwork. */
+.wordmark, .poster, .page-title {
+  font-family: Anton, var(--font-display);
+  line-height: 1;
+  text-transform: uppercase;
+  font-weight: 400;
+  letter-spacing: -.018em;
+  transform: skewX(-6deg);
+  width: fit-content;
 }
-
-/* Landing match preview */
-@keyframes fill-a {
-  0%, 8% { width: 8%; }
-  45% { width: 58%; }
-  70%, 100% { width: 100%; }
+.wordmark { font-size: 1.65rem; letter-spacing: .005em; }
+.page-title { font-size: clamp(2.75rem, 5vw, 4rem); margin-left: .06em; }
+.kicker {
+  font: 700 12px/1.4 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .09em;
 }
-@keyframes fill-b {
-  0%, 8% { width: 4%; }
-  50% { width: 50%; }
-  100% { width: 75%; }
+button:enabled { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-accent-hover); outline-offset: 3px; }
+.career {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0,1fr));
+  gap: 1px;
+  background: var(--color-line);
+  border-top: 1px solid var(--color-line);
 }
-@keyframes blink {
-  50% { opacity: 0; }
+.career > div {
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: .8rem;
+  padding: 1.25rem clamp(.8rem, 2vw, 1.6rem);
+  overflow-wrap: anywhere;
+}
+.career dd:last-child { font-size: .75rem; }
+@media (max-width: 940px) {
+  .career { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (max-width: 510px) {
+  .career { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .career > div { padding: .9rem 1rem; }
 }
 @keyframes rise {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
-.fill-a { animation: fill-a 7s ease-in-out infinite; }
-.fill-b { animation: fill-b 7s ease-in-out infinite; }
-.caret { animation: blink 1s step-end infinite; }
 .rise { animation: rise 0.5s ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .fill-a, .fill-b, .caret, .rise, .pulse-ring::before { animation: none; }
-  .fill-a { width: 100%; }
-  .fill-b { width: 75%; }
+  .rise, .pulse-ring::before { animation: none; }
 }

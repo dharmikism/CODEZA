@@ -1,16 +1,24 @@
 # Codeza
 
-1v1 competitive coding. Two players at a similar rating get the same problem and race to pass every hidden test. Ranks run from **Z** (lowest) to **A** (highest).
+Codeza pairs Python programmers of similar ratings for live 1v1 matches. Each player gets the same problem and races to pass every hidden test. Solo players can practise the daily challenge and build a streak.
 
-> MVP status: playable end to end locally. See [PROGRESS.md](PROGRESS.md) for what is done and what is next.
+**[Deploy on an Ubuntu server with HTTPS](docs/DEPLOY.md)** · [Ideas for the next release](docs/ROADMAP.md) · [Development log](PROGRESS.md)
 
-![Match room](docs/screenshots/match-room.png)
+To deploy this checkout, run `npm run package:deploy` from the Git repository. Upload `codeza.tar.gz` and `codeza.tar.gz.sha256` together and follow the [archive instructions](docs/DEPLOY.md#deploy-the-supplied-archive). The installer builds the site and judge on your server. The production stack needs Docker, a persistent database and a long-running WebSocket server.
 
-| Result | Match summary | Profile |
-|---|---|---|
-| ![Result](docs/screenshots/result.png) | ![Summary](docs/screenshots/summary.png) | ![Profile](docs/screenshots/profile.png) |
+## Preview the production build
 
-*Screenshots are taken by the browser end-to-end test (`npm run e2e:ui`).*
+With Node.js 20+ and Docker Desktop running, use `npm run preview`. It builds from this folder, applies migrations, validates the problem set and checks both the web service and Socket.IO. Open [localhost:3100](http://localhost:3100). Only this local HTTP port is published. The preview has its own database, images and generated `.env.preview` file. Keep that file for future runs. Automatic backups and public HTTPS are enabled only in production.
+
+Use `npm run preview:stop` to stop the preview and retain its data. Run `npm run preview` again to rebuild and restart. The preview override requires Docker Compose with support for `!override`.
+
+## Explore Codeza
+
+- **Daily practice** at `/daily` features one shared problem each day. Read it as a guest, then sign in to run Python against samples, try custom input, and submit to the judge. A hint is available on request. Code drafts stay in the browser.
+- **Streaks** count the first accepted full submission per player per London date. Server receipt time determines the day, including through clock changes. A streak through yesterday stays active until midnight. Practice leaves ratings unchanged. Profiles show the current and best streak, total days solved, and a 28-day activity calendar.
+- **Ranks** span Z to A. Each rank has a distinct profile banner. Preview your next banner on the play page or explore all 26 from the home page and `/ranks`. Each preview has a shareable URL and links to players at that tier.
+- **Leaderboard search** at `/leaderboard` accepts partial names and @handles. Filter by tier, page through results, or share the URL. Global places stay visible. Any player with a rated match appears. An exact search across all tiers also links to an unranked profile.
+- **Daily rotation** cycles through 21 validated problems, including seven set in the UK. The first request pins each day's choice in PostgreSQL. Rated matches skip today's problem when another is available and favour problems neither player recently played or solved in practice. The daily rotation repeats after 21 days if unchanged.
 
 ## Quick start
 
@@ -20,11 +28,11 @@
 git clone https://github.com/dharmikism/CODEZA.git codeza
 cd codeza
 npm install
-npm run setup                 # .env from .env.example, Postgres up, sandbox image, migrate, seed 14 problems
+npm run setup                 # .env from .env.example, Postgres up, sandbox image, migrate, seed 21 problems
 npm run dev                   # web on :3000, realtime on :4000
 ```
 
-**On Windows:** after cloning, double-click `start.bat`. It starts Docker Desktop if needed and, on the first run only, installs packages, builds the sandbox and loads the problems. Then it starts the app and opens http://localhost:3000.
+**On Windows**, double-click `start.bat`. It starts Docker Desktop if needed, checks for missing packages and problems, applies database migrations, starts the app and opens http://localhost:3000.
 
 npm 11 may block package install scripts. If `npm install` warns about "install-scripts", run
 `npm install-scripts approve prisma @prisma/client @prisma/engines esbuild` and then `npm rebuild`.
@@ -41,7 +49,9 @@ The realtime container mounts `/var/run/docker.sock` so it can start sandbox con
 
 ### Put it online
 
-[docs/DEPLOY.md](docs/DEPLOY.md) puts Codeza on your own server and domain with HTTPS. It is one command on a fresh Ubuntu server: `deploy/install.sh` sets up Docker, the gVisor sandbox, secrets, the firewall, daily backups and the certificate.
+[Follow the deployment guide](docs/DEPLOY.md) for a fresh Ubuntu server and domain. The archive instructions work with local changes before a GitHub push. The installer configures Docker, tests the judge, generates secrets, sets up the firewall and backups, and checks the web and realtime services over HTTPS.
+
+To update an existing local checkout, stop the development servers first. Run `npm install`, then `npm run setup` and `npm run dev`. Migrations preserve existing matches and accounts.
 
 ### Play a match against yourself
 
@@ -54,12 +64,17 @@ The realtime container mounts `/var/run/docker.sock` so it can start sandbox con
 
 ### Automated checks
 
+Run end-to-end and load tests only against a development or test database. These scripts create accounts, run matches, and clean up test users and matches.
+
 ```bash
-npm test                 # unit tests: Glicko-2, tiers, winner rules, grader, matchmaking, redirect + rate-limit guards
+npm run typecheck        # check every typed workspace
+npm test                 # unit tests for rating, matching, search, banners, UK dates, grading and web helpers
+npm run build            # production Next.js build, including the local editor
 npm run judge:selftest   # sandbox: AC / WA / TLE / MLE / RE / syntax error / no network / fork bomb / output flood
 npm run e2e              # headless 2-player match over sockets (needs `npm run dev:realtime`)
 npm run e2e:ui           # real browser, 2 windows, full match + screenshots (needs `npm run dev`;
                          # first time: npx playwright install chromium)
+npm run e2e:daily        # draft recovery, dropped connection, UK midnight, streaks, hidden tests and mobile layout
 npm run e2e:edge         # forfeit, disconnect, timeout draw, tie window (starts its own short-timer server)
 npm run load -- 8        # 8 concurrent matches / 16 bots against the running realtime server
 ```
@@ -122,7 +137,7 @@ packages/
   shared/         Glicko-2, tiers, winner rules, socket event types (used by both apps)
   db/             Prisma schema, client, seed script
   judge/          Executor interface, Docker + Judge0 executors, grader, problem validator
-problems/         14 seed problems: statement, Python reference, TS oracle + test generator
+problems/         21 seed problems with statements, Python references, TS oracles and test generators
 runner/           Sandbox image (Dockerfile + harness.py)
 scripts/          End-to-end tests (sockets, browser, edge cases)
 ```
@@ -134,7 +149,7 @@ Create `problems/<slug>/` with these files:
 - `solution.py` (the reference solution)
 - `index.ts`: limits, samples, a deterministic `generate(rng)` for the hidden tests, and an independent `oracle(input)` that computes the expected output
 
-Then register it in `problems/index.ts` and run `npm run db:seed`. The seed refuses the problem unless the Python reference passes every generated test inside 60% of the time limit. Restart the realtime server afterwards: it caches problems in memory.
+Register the problem in `problems/index.ts` and add a practice hint in `apps/web/src/app/daily/hints.ts`. Run `npm run db:seed`. The seed refuses the problem unless the Python reference passes every generated test inside 60% of the time limit. Restart the realtime server afterwards to refresh the cached problems.
 
 ## Designed for, not built yet: player-written problems
 
@@ -164,9 +179,10 @@ Each player writes a problem (statement, tests, reference solution) for the oppo
 | `COOKIE_SECURE` | `false` | `true` when served over HTTPS |
 | `ADMIN_USERNAMES` | empty | comma-separated usernames who can open `/admin/integrity` (anti-cheat review queue) |
 
-## Known limitations (MVP)
+## Capacity and limitations
 
 - **Single realtime process.** Queue and live match state are in memory. If the realtime server restarts, live matches are marked aborted with no rating change. Scaling out needs Redis (queue, presence) and the Socket.IO Redis adapter.
 - **Docker startup cost.** Each submission starts a fresh container, which takes about 0.4 s of overhead. A warm worker pool is the next step for scale.
-- **Monaco loads from a CDN** (jsDelivr) through `@monaco-editor/react`.
+- **Editor assets** are served on the app's own domain. The web workspace prepares Monaco during `predev` and `prebuild`. Fonts are bundled from npm packages.
+- **Leaderboard queries** compute the inactivity-adjusted rating across all ranked accounts before filtering. Monitor latency as the player base grows.
 - **Rate limits are in memory** (login, signup, socket events); move them to Redis when running more than one instance.

@@ -156,7 +156,14 @@ export interface ChallengeInfoDTO {
   own: boolean;
 }
 
+export interface DailyRequest {
+  day: string;
+  code: string;
+}
+
 export interface ClientToServerEvents {
+  "daily:run": (p: DailyRequest & { input?: string }, ack: Ack<SampleRunDTO>) => void;
+  "daily:submit": (p: DailyRequest, ack: Ack<SubmissionDTO>) => void;
   "queue:join": (ack: Ack<QueueStatusDTO>) => void;
   "queue:leave": (ack: Ack<QueueStatusDTO>) => void;
   "match:join": (matchId: string, ack: Ack<MatchStateDTO>) => void;

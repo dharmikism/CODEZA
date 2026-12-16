@@ -13,6 +13,13 @@ import signalPeaks from "./signal-peaks/index";
 import cheapestNetwork from "./cheapest-network/index";
 import gigPlanner from "./gig-planner/index";
 import taskOrder from "./task-order/index";
+import londonFareCap from "./london-fare-cap/index";
+import cornwallCoastWalks from "./cornwall-coast-walks/index";
+import lastTrainToEdinburgh from "./last-train-to-edinburgh/index";
+import cardiffChoir from "./cardiff-choir/index";
+import belfastBikeBoats from "./belfast-bike-boats/index";
+import yorkCanalLocks from "./york-canal-locks/index";
+import skyeTrailStewards from "./skye-trail-stewards/index";
 
 export const PROBLEMS: ProblemSpec[] = [
   balancedPairs,
@@ -29,5 +36,12 @@ export const PROBLEMS: ProblemSpec[] = [
   cheapestNetwork,
   gigPlanner,
   taskOrder,
+  londonFareCap,
+  cornwallCoastWalks,
+  lastTrainToEdinburgh,
+  cardiffChoir,
+  belfastBikeBoats,
+  yorkCanalLocks,
+  skyeTrailStewards,
 ];
 export * from "./types";

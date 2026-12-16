@@ -1,7 +1,8 @@
-import { prisma, type Prisma } from "@codeza/db";
-import { createExecutor, grade, type Executor } from "@codeza/judge";
+import { dailyProblemId, prisma, type Prisma } from "@codeza/db";
+import { createExecutor, type Executor } from "@codeza/judge";
 import {
   GAME,
+  londonDay,
   decideBetweenAccepted,
   glicko2Update,
   tierOf,
@@ -14,7 +15,6 @@ import {
   type OpponentActivity,
   type OpponentStatusDTO,
   type PlayerResult,
-  type ProblemDTO,
   type SampleRunDTO,
   type ServerToClientEvents,
   type SubmissionDTO,
@@ -23,17 +23,10 @@ import {
 import { env } from "./env";
 import { UserError } from "./errors";
 import type { QueueEntry } from "./matchmaking";
+import { MAX_CODE, loadProblem, checkCode, runExamples, judgeCode, type LoadedProblem } from "./judging";
 import { pickFreshest } from "./problemPick";
 
 type Emit = <E extends keyof ServerToClientEvents>(userId: string, event: E, ...args: Parameters<ServerToClientEvents[E]>) => void;
-
-interface LoadedProblem {
-  id: string;
-  dto: ProblemDTO;
-  timeLimitMs: number;
-  memoryLimitMb: number;
-  tests: { id: string; input: string; expected: string; isSample: boolean; isLarge: boolean }[];
-}
 
 interface PlayerState {
   userId: string;
@@ -72,14 +65,12 @@ interface ActiveMatch {
   result: MatchResultDTO | null;
 }
 
-const MAX_CODE = 64 * 1024;
 const RUN_COOLDOWN_MS = 2000;
 const ANTICHEAT_TYPES: AntiCheatType[] = ["PASTE", "TAB_HIDDEN", "TAB_VISIBLE", "WINDOW_BLUR", "WINDOW_FOCUS", "LARGE_INSERT"];
 
 export class MatchManager {
   private matches = new Map<string, ActiveMatch>();
   private userMatch = new Map<string, string>();
-  private problems = new Map<string, LoadedProblem>();
   private executor: Executor;
   /** Called once per match that finished with a result (not aborted). */
   onEnded: ((matchId: string, players: [string, string]) => void) | null = null;
@@ -180,41 +171,33 @@ export class MatchManager {
   private async pickProblem(players: QueueEntry[]): Promise<LoadedProblem> {
     const avg = players.reduce((s, p) => s + p.rating, 0) / players.length;
     const band = avg < 1350 ? [1, 2] : avg < 1600 ? [1, 2, 3] : avg < 1850 ? [2, 3, 4] : [3, 4, 5];
-    const recent = await prisma.matchPlayer.findMany({
-      where: { userId: { in: players.map((p) => p.userId) } },
-      orderBy: { match: { startedAt: "desc" } },
-      take: 60,
-      select: { problemId: true },
-    });
-    const all = await prisma.problem.findMany({ where: { status: "ACCEPTED" }, select: { id: true, difficulty: true } });
+    const userId = { in: players.map((p) => p.userId) };
+    const [recent, practice, all, dailyId] = await Promise.all([
+      prisma.matchPlayer.findMany({
+        where: { userId }, orderBy: { match: { startedAt: "desc" } }, take: 60,
+        select: { problemId: true, match: { select: { startedAt: true } } },
+      }),
+      prisma.dailySolve.findMany({
+        where: { userId }, orderBy: { solvedAt: "desc" }, take: 60,
+        select: { solvedAt: true, challenge: { select: { problemId: true } } },
+      }),
+      prisma.problem.findMany({
+        where: { status: "ACCEPTED", testCases: { some: { isSample: false } } },
+        select: { id: true, difficulty: true },
+      }),
+      dailyProblemId(londonDay()),
+    ]);
     if (all.length === 0) throw new Error("No problems in the database. Run `npm run db:seed`.");
-    const inBand = all.filter((p) => band.includes(p.difficulty));
-    const choice = pickFreshest(inBand.length > 0 ? inBand : all, recent.map((r) => r.problemId));
-    return this.loadProblem(choice.id);
-  }
-
-  private async loadProblem(id: string): Promise<LoadedProblem> {
-    const cached = this.problems.get(id);
-    if (cached) return cached;
-    const p = await prisma.problem.findUniqueOrThrow({ where: { id }, include: { testCases: { orderBy: { ordinal: "asc" } } } });
-    const loaded: LoadedProblem = {
-      id: p.id,
-      timeLimitMs: p.timeLimitMs,
-      memoryLimitMb: p.memoryLimitMb,
-      dto: {
-        slug: p.slug,
-        title: p.title,
-        statement: p.statement,
-        difficulty: p.difficulty,
-        starterCode: p.starterCode,
-        timeLimitMs: p.timeLimitMs,
-        memoryLimitMb: p.memoryLimitMb,
-        samples: p.testCases.filter((t) => t.isSample).map((t) => ({ input: t.input, expected: t.expected })),
-      },
-      tests: p.testCases.map((t) => ({ id: t.id, input: t.input, expected: t.expected, isSample: t.isSample, isLarge: t.isLarge })),
-    };
-    this.problems.set(id, loaded);
-    return loaded;
+    // Keep today's publicly visible practice prompt out of rated games when possible.
+    const eligible = all.length > 1 ? all.filter((p) => p.id !== dailyId) : all;
+    const inBand = eligible.filter((p) => band.includes(p.difficulty));
+    // Neither player should get an advantage from having just solved a daily.
+    const seen = [
+      ...recent.map((r) => ({ id: r.problemId, at: r.match.startedAt })),
+      ...practice.map((d) => ({ id: d.challenge.problemId, at: d.solvedAt })),
+    ].sort((a, b) => b.at.getTime() - a.at.getTime());
+    const choice = pickFreshest(inBand.length > 0 ? inBand : eligible, seen.map((p) => p.id));
+    return loadProblem(choice.id);
   }
 
   // ───────────────────────────── presence ─────────────────────────────
@@ -334,18 +317,10 @@ export class MatchManager {
 
   // ───────────────────────────── code ─────────────────────────────
 
-  private checkCode(code: unknown): string {
-    if (typeof code !== "string" || !code.trim()) throw new UserError("Write some code first");
-    if (code.length > MAX_CODE) throw new UserError("Code is too long (64 KB max)");
-    return code;
-  }
-
   async runSamples(userId: string, matchId: string, rawCode: unknown, customInput?: unknown): Promise<SampleRunDTO> {
     const { m, p } = this.playerIn(matchId, userId);
     this.requireActive(m);
-    const code = this.checkCode(rawCode);
-    const custom = typeof customInput === "string";
-    if (custom && customInput.length > MAX_CODE) throw new UserError("Input is too long (64 KB max)");
+    const code = checkCode(rawCode);
     const now = Date.now();
     if (now - p.lastRunAt < RUN_COOLDOWN_MS) throw new UserError("Slow down a little");
     if (p.running > 0) throw new UserError("Your previous run is still going");
@@ -353,41 +328,7 @@ export class MatchManager {
     p.running++;
     this.setActivity(m, p, "running");
     try {
-      const samples = custom
-        ? [{ id: "custom", input: customInput as string, expected: "" }]
-        : m.problem.tests.filter((t) => t.isSample);
-      const res = await this.executor.run({
-        language: "python",
-        code,
-        timeLimitMs: m.problem.timeLimitMs,
-        memoryLimitMb: m.problem.memoryLimitMb,
-        tests: samples.map((t) => ({ id: t.id, input: t.input, expected: t.expected })),
-        stopOnFirstFailure: false,
-        returnOutput: true,
-      });
-      if (res.internalError) throw new UserError("The judge is unavailable. Is Docker running?");
-      const byId = new Map(res.tests.map((t) => [t.id, t]));
-      return {
-        custom,
-        compileError: res.compileError,
-        tests: res.compileError
-          ? []
-          : samples.map((s, i) => {
-              const r = byId.get(s.id);
-              // Custom input has no expected output: a clean exit counts as success.
-              const verdict = r ? (custom && r.verdict === "WRONG_ANSWER" ? "ACCEPTED" : r.verdict) : "INTERNAL_ERROR";
-              return {
-                index: i + 1,
-                verdict,
-                input: s.input,
-                expected: s.expected,
-                stdout: r?.stdout ?? "",
-                stderr: r?.stderr ?? "",
-                cpuMs: r?.cpuMs ?? 0,
-                message: r?.message,
-              };
-            }),
-      };
+      return await runExamples(this.executor, m.problem, code, customInput);
     } finally {
       p.running--;
       this.setActivity(m, p, "idle");
@@ -397,7 +338,7 @@ export class MatchManager {
   async submit(userId: string, matchId: string, rawCode: unknown): Promise<SubmissionDTO> {
     const { m, p, opp } = this.playerIn(matchId, userId);
     this.requireActive(m);
-    const code = this.checkCode(rawCode);
+    const code = checkCode(rawCode);
     const submittedAt = Date.now();
     if (m.deadlinePassed || submittedAt >= m.endsAt) throw new UserError("Time is up");
     if (p.solved) throw new UserError("You already solved it. Waiting for the result.");
@@ -434,17 +375,7 @@ export class MatchManager {
     let dto: SubmissionDTO;
     try {
       await prisma.submission.update({ where: { id: submissionId }, data: { verdict: "RUNNING" } });
-      const result = await this.executor.run({
-        language: "python",
-        code,
-        timeLimitMs: m.problem.timeLimitMs,
-        memoryLimitMb: m.problem.memoryLimitMb,
-        tests: m.problem.tests.map((t) => ({ id: t.id, input: t.input, expected: t.expected })),
-        stopOnFirstFailure: true,
-        returnOutput: false,
-      });
-      if (result.internalError) console.error(`[judge] ${submissionId}: ${result.internalError}`);
-      const g = grade(m.problem.tests, result);
+      const g = await judgeCode(this.executor, m.problem, code, submissionId);
       const saved = await prisma.submission.update({
         where: { id: submissionId },
         data: {

@@ -6,6 +6,8 @@
   "scripts": {
     "e2e": "tsx e2e-match.ts",
     "e2e:ui": "tsx ui-match.ts",
+    "e2e:daily": "tsx ui-daily.ts",
+    "e2e:profile": "tsx ui-profile.ts",
     "e2e:edge": "tsx e2e-edge.ts",
     "load": "tsx load.ts"
   },

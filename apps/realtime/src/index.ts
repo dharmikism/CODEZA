@@ -9,7 +9,8 @@ import { MatchManager } from "./matches";
 import { RematchBook } from "./rematch";
 import { ChallengeBook } from "./challenge";
 import type { QueueEntry } from "./matchmaking";
-import { DockerExecutor } from "@codeza/judge";
+import { createExecutor, DockerExecutor } from "@codeza/judge";
+import { DailyPractice } from "./daily";
 import { UserError } from "./errors";
 
 interface SocketData {
@@ -38,9 +39,12 @@ const io: IO = new Server(httpServer, {
 
 const userRoom = (id: string) => `user:${id}`;
 
+// Both modes share the same bounded judge queue.
+const executor = createExecutor();
 const matches = new MatchManager((userId, event, ...args) => {
   io.to(userRoom(userId)).emit(event, ...args);
-});
+}, executor);
+const daily = new DailyPractice(executor, (userId) => matches.activeMatchOf(userId) !== null);
 
 const rematches = new RematchBook((userId, status) => io.to(userRoom(userId)).emit("match:rematch", status), env.rematchWindowMs);
 matches.onEnded = (matchId, players) => rematches.open(matchId, players);
@@ -243,6 +247,9 @@ io.on("connection", (socket: ClientSocket) => {
 
   socket.on("match:submit", (p, ack) => handle(ack, () => matches.submit(user.id, String(p?.matchId), p?.code)));
 
+  socket.on("daily:run", (p, ack) => handle(ack, () => daily.run(user.id, p)));
+  socket.on("daily:submit", (p, ack) => handle(ack, () => daily.submit(user.id, p)));
+
   socket.on("match:forfeit", (matchId, ack) =>
     handle(ack, async () => {
       await matches.forfeit(user.id, String(matchId));
@@ -281,6 +288,7 @@ async function main() {
   if (process.env.REALTIME_RECOVER !== "0") await matches.recoverOnStartup();
   if (process.env.JUDGE_EXECUTOR !== "judge0") {
     const problem = await new DockerExecutor().preflight();
+    if (problem && process.env.NODE_ENV === "production") throw new Error(problem);
     if (problem) console.warn(`\n[judge] ⚠  ${problem}\n`);
     else console.log("[judge] sandbox image found");
   }

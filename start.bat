@@ -26,8 +26,9 @@ goto :waitdocker
 echo [ok] Docker is running
 
 rem --- First run: packages and settings -------------------------------------
-if not exist node_modules\ (
-  echo [..] Installing packages, first run only...
+node -e "for (const p of ['@fontsource-variable/inter','@fontsource-variable/space-grotesk','@fontsource-variable/jetbrains-mono','monaco-editor/package.json','next']) require.resolve(p,{paths:['apps/web']})" >nul 2>nul
+if errorlevel 1 (
+  echo [..] Installing missing packages...
   call npm install || goto :fail
 )
 if not exist .env copy .env.example .env >nul
@@ -43,11 +44,12 @@ call npm run runner:build || goto :fail
 :runnerok
 
 rem --- Tables and problems ---------------------------------------------------
+node -e "process.exit(require('@prisma/client').Prisma.ModelName.DailySolve ? 0 : 1)" >nul 2>nul
+if errorlevel 1 (
+  call npm run db:generate || goto :fail
+)
 call npm run migrate:deploy -w @codeza/db --silent >nul || goto :fail
-docker exec codeza-postgres psql -U codeza -d codeza -tAc "select 1 from \"Problem\" limit 1" 2>nul | findstr 1 >nul && goto :seeded
-echo [..] Loading the problems, first run only...
-call npm run db:seed || goto :fail
-:seeded
+call npm run seed -w @codeza/db --silent -- --if-missing || goto :fail
 echo [ok] Database ready
 
 rem --- Open the browser once the site answers ---------------------------------

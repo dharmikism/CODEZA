@@ -7,7 +7,7 @@
  *   npm run dev:realtime     (in another terminal)
  *   npm run e2e
  */
-import type { MatchResultDTO, MatchStateDTO, SubmissionDTO } from "@codeza/shared";
+import { londonDay, type MatchResultDTO, type MatchStateDTO, type SubmissionDTO } from "@codeza/shared";
 import { bot, call, cleanupBots, connect as connectTo, once, prisma } from "./lib";
 
 const URL = process.env.NEXT_PUBLIC_REALTIME_URL ?? "http://localhost:4000";
@@ -43,6 +43,8 @@ async function main() {
   assert(stateA.problem.samples.length > 0 && !("tests" in stateA.problem), "only samples are sent to the client");
 
   const problem = await prisma.problem.findUniqueOrThrow({ where: { slug: stateA.problem.slug } });
+  const daily = await prisma.dailyChallenge.findUniqueOrThrow({ where: { day: londonDay(stateA.startedAt) } });
+  assert(daily.problemId !== problem.id, "today's public daily prompt is outside the rated match pool");
 
   // Sample run
   const run = await call<{ compileError: string | null; tests: { verdict: string }[] }>((ack) =>

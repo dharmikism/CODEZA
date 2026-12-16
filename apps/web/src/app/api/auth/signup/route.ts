@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@codeza/db";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/session";
 import { clientIp, ipLimit, rateLimit } from "@/lib/rateLimit";
+import { usernameFilter } from "@/lib/username";
 import { Prisma } from "@codeza/db";
 
 const Body = z.object({
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
   }
   const { username, email, password } = parsed.data;
   const clash = await prisma.user.findFirst({
-    where: { OR: [{ username: { equals: username, mode: "insensitive" } }, { email }] },
+    where: { OR: [{ username: usernameFilter(username) }, { email }] },
     select: { username: true },
   });
   if (clash) {

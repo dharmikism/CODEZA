@@ -98,6 +98,9 @@ export class Matchmaker {
     try {
       const now = Date.now();
       for (const [a, b] of findPairs([...this.queue.values()], now)) {
+        // An earlier pair's database work may have given either player time to
+        // cancel, rejoin, disconnect, or accept a challenge in another tab.
+        if (this.queue.get(a.userId) !== a || this.queue.get(b.userId) !== b) continue;
         this.queue.delete(a.userId);
         this.queue.delete(b.userId);
         this.pairing.add(a.userId);

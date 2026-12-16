@@ -3,40 +3,24 @@ import { effectiveRd, tierOf } from "@codeza/shared";
 import { getCurrentUser } from "@/lib/auth";
 import { isAdmin } from "@/lib/admin";
 import { TierBadge } from "./TierBadge";
+import { Brand } from "./Brand";
+import { NavLinks } from "./NavLinks";
 import { LogoutButton } from "./LogoutButton";
 
 export async function Nav() {
   const user = await getCurrentUser();
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:gap-6 sm:px-4">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-          <span className="grid h-7 w-7 place-items-center rounded-md bg-accent font-mono text-sm font-bold text-accent-ink">Z</span>
-          <span className="hidden sm:inline">codeza</span>
-        </Link>
-        <nav className="flex items-center text-sm text-muted sm:gap-1">
-          <Link href="/play" className="rounded-md px-2 py-1.5 hover:bg-surface-2 hover:text-ink sm:px-3">
-            Play
-          </Link>
-          <Link href="/leaderboard" className="rounded-md px-2 py-1.5 hover:bg-surface-2 hover:text-ink sm:px-3">
-            Leaderboard
-          </Link>
-          <Link href="/ranks" className="hidden rounded-md px-3 py-1.5 hover:bg-surface-2 hover:text-ink sm:inline-block">
-            Ranks
-          </Link>
-          {isAdmin(user?.username) && (
-            <Link href="/admin/integrity" className="hidden rounded-md px-3 py-1.5 text-warn hover:bg-surface-2 sm:inline-block">
-              Integrity
-            </Link>
-          )}
-        </nav>
-        <div className="ml-auto flex items-center gap-1 text-sm sm:gap-3">
+    <header className="sticky top-0 z-40 border-b border-line bg-bg">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-2 sm:gap-7 sm:px-6 lg:gap-12">
+        <Brand />
+        <NavLinks admin={isAdmin(user?.username)} />
+        <div className="ml-auto flex min-w-0 items-center gap-0 whitespace-nowrap text-xs sm:gap-2 sm:text-sm">
           {user ? (
             <>
-              <Link href={`/profile/${user.username}`} aria-label={`Your profile (${user.username})`} className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-surface-2">
+              <Link href={`/profile/${user.username}`} aria-label={`Your profile (${user.username})`} className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 hover:bg-surface-2">
                 <TierBadge tier={tierOf(user.rating, effectiveRd(user))} size="sm" />
-                <span className="hidden font-medium sm:inline">{user.username}</span>
-                <span className="hidden font-mono text-xs text-muted md:inline">{Math.round(user.rating)}</span>
+                <span className="hidden truncate font-medium sm:inline">{user.username}</span>
+                <span className="hidden font-mono text-xs text-muted lg:inline">{Math.round(user.rating)}</span>
               </Link>
               <LogoutButton />
             </>
@@ -45,7 +29,7 @@ export async function Nav() {
               <Link href="/login" className="rounded-md px-2 py-1.5 text-muted hover:text-ink sm:px-3">
                 Log in
               </Link>
-              <Link href="/signup" className="whitespace-nowrap rounded-md bg-accent px-2.5 py-1.5 font-medium text-accent-ink hover:bg-accent-hover sm:px-3">
+              <Link href="/signup" className="whitespace-nowrap rounded bg-ink px-2.5 py-1.5 font-bold text-bg hover:bg-accent sm:px-4">
                 Sign up
               </Link>
             </>

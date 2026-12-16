@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 
 export interface RatingPoint {
   /** ISO date of the match end (or signup for the first point). */
@@ -10,114 +10,194 @@ export interface RatingPoint {
   label: string;
 }
 
-// Darker step of the brand lime, validated for the dark surface (lightness band, chroma, 3:1 contrast).
-const LINE = "#ff6b2c"; // accent
-const SURFACE = "#111114";
-const GRID = "#26262c";
-const INK_MUTED = "#a1a1aa";
-const H = 180;
-const PAD = { top: 14, right: 16, bottom: 22, left: 44 };
+const HEIGHT = 202;
+const TOP = 12;
+const BOTTOM = HEIGHT - 30;
+const LEFT = 43;
+const ACCENT = "var(--color-accent)";
+const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 
-/** Single-series rating line: crosshair + tooltip on hover/focus, arrow keys to step. */
+function changeText(change: number) {
+  return change > 0 ? `+${change}` : change < 0 ? `−${-change}` : "0";
+}
+
+function Change({ value }: { value: number }) {
+  const color = value > 0 ? "text-good" : value < 0 ? "text-bad" : "text-muted";
+  return <span className={`font-mono font-semibold ${color}`}>{changeText(value)}</span>;
+}
+
+function scale(points: RatingPoint[]) {
+  const ratings = points.map((p) => p.rating);
+  const min = Math.min(...ratings);
+  const max = Math.max(...ratings);
+  const step = [25, 50, 100, 200, 250, 500, 1000].find((s) => max - min <= 4 * s)
+    ?? Math.ceil((max - min) / 4000) * 1000;
+  let low = Math.floor(min / step) * step;
+  let high = Math.ceil(max / step) * step;
+  // Leave room for a flat line, including a player with a single rating.
+  if (high - low < 2 * step) {
+    low -= step;
+    high += step;
+  }
+  return {
+    ticks: Array.from({ length: (high - low) / step + 1 }, (_, i) => low + step * i),
+    y: (rating: number) => BOTTOM - (rating - low) / (high - low) * (BOTTOM - TOP),
+  };
+}
+
+/** Points are chronological, starting with the rating before the oldest supplied match. */
 export function RatingChart({ points }: { points: RatingPoint[] }) {
   const wrap = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(640);
-  const [hover, setHover] = useState<number | null>(null);
+  const fill = useId();
+  const [width, setWidth] = useState(540);
+  const [range, setRange] = useState(100);
+  const [active, setActive] = useState<number | null>(null);
 
   useEffect(() => {
-    const el = wrap.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.floor(e.contentRect.width))));
-    ro.observe(el);
-    return () => ro.disconnect();
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(160, Math.floor(entry.contentRect.width))));
+    observer.observe(wrap.current!);
+    return () => observer.disconnect();
   }, []);
 
-  if (points.length < 2) return null;
+  const available = Math.min(100, Math.max(0, points.length - 1));
+  const options = [10, 25].filter((n) => n < available).concat(available);
+  const count = Math.min(range, available);
+  // Retain the preceding rating so the first match in a shorter range counts towards the change.
+  const series = points.slice(-count - 1);
+  const change = count ? Math.round(series[count].rating - series[0].rating) : 0;
+  const { ticks, y } = series.length ? scale(series) : { ticks: [], y: () => 0 };
+  const right = width - 10;
+  const plotWidth = right - LEFT;
+  const x = (i: number) => LEFT + plotWidth * i / (count || 1);
+  const path = series.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.rating).toFixed(1)}`).join(" ");
+  const intervals = Math.min(count, Math.max(1, Math.min(5, Math.floor(plotWidth / 72))));
+  const index = Math.min(count, active ?? count);
+  const point = series[index];
+  const delta = index ? Math.round(point.rating - series[index - 1].rating) : null;
+  const pointDate = point ? date.format(new Date(point.at)) : "";
+  const dateLabel = index ? `${pointDate} · ${time.format(new Date(point.at))} UTC` : pointDate;
+  const pointLabel = index === 0 && count < available ? `Before these ${count} matches` : point?.label;
+  const tooltipWidth = Math.min(width, 208);
 
-  const ratings = points.map((p) => p.rating);
-  const lo = Math.floor((Math.min(...ratings) - 25) / 50) * 50;
-  const hi = Math.ceil((Math.max(...ratings) + 25) / 50) * 50;
-  const plotW = w - PAD.left - PAD.right;
-  const plotH = H - PAD.top - PAD.bottom;
-  const x = (i: number) => PAD.left + (points.length === 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
-  const y = (r: number) => PAD.top + (1 - (r - lo) / (hi - lo)) * plotH;
-  const step = (hi - lo) / 50 > 6 ? Math.ceil((hi - lo) / 4 / 50) * 50 : 50;
-  const ticks: number[] = [];
-  for (let t = lo; t <= hi; t += step) ticks.push(t);
-
-  const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.rating).toFixed(1)}`).join("");
-
-  const nearest = (clientX: number) => {
-    const rect = wrap.current!.getBoundingClientRect();
-    const px = clientX - rect.left - PAD.left;
-    return Math.max(0, Math.min(points.length - 1, Math.round((px / plotW) * (points.length - 1))));
-  };
-
-  const h = hover !== null ? points[hover] : null;
-  const delta = hover !== null && hover > 0 ? points[hover].rating - points[hover - 1].rating : null;
-  // Keep the tooltip beside the point, never over it: flip below when the point is high.
-  const tipLeft = hover !== null ? Math.min(Math.max(x(hover) - 80, 0), w - 160) : 0;
-  const tipTop = hover !== null && y(points[hover].rating) < H / 2 ? H - 70 : -8;
+  function inspect(event: PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const sx = (event.clientX - rect.left) * width / rect.width;
+    setActive(Math.max(0, Math.min(count, Math.round((sx - LEFT) / plotWidth * count))));
+  }
 
   return (
-    <div ref={wrap} className="relative select-none">
-      <svg
-        width={w}
-        height={H}
-        role="img"
-        aria-label={`Rating history over ${points.length - 1} matches, from ${Math.round(points[0].rating)} to ${Math.round(points.at(-1)!.rating)}`}
-        tabIndex={0}
-        className="block outline-none focus-visible:ring-1 focus-visible:ring-line"
-        onPointerMove={(e) => setHover(nearest(e.clientX))}
-        onPointerLeave={() => setHover(null)}
-        onFocus={() => setHover(points.length - 1)}
-        onBlur={() => setHover(null)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowLeft") setHover((i) => Math.max(0, (i ?? points.length - 1) - 1));
-          if (e.key === "ArrowRight") setHover((i) => Math.min(points.length - 1, (i ?? 0) + 1));
-        }}
-      >
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={PAD.left} x2={w - PAD.right} y1={y(t)} y2={y(t)} stroke={GRID} strokeWidth={1} />
-            <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill={INK_MUTED} fontFamily="var(--font-mono-face)">
-              {t}
-            </text>
-          </g>
-        ))}
-        <text x={PAD.left} y={H - 4} fontSize={11} fill={INK_MUTED}>
-          joined
-        </text>
-        <text x={w - PAD.right} y={H - 4} fontSize={11} fill={INK_MUTED} textAnchor="end">
-          latest
-        </text>
-        <path d={path} fill="none" stroke={LINE} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-        {hover !== null && (
-          <>
-            <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + plotH} stroke={INK_MUTED} strokeOpacity={0.5} strokeWidth={1} />
-            <circle cx={x(hover)} cy={y(points[hover].rating)} r={5} fill={LINE} stroke={SURFACE} strokeWidth={2} />
-          </>
+    <div ref={wrap} className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        <div>
+          <h2 className="font-display text-xl font-bold">Rating history</h2>
+          <p className="mt-1 text-xs text-muted" aria-live="polite">
+            {count ? (
+              <><Change value={change} /> over {count} {count === 1 ? "match" : "matches"}</>
+            ) : "No rated matches yet"}
+          </p>
+        </div>
+        {options.length > 1 && (
+          <div role="group" aria-label="Matches shown" className="flex gap-0.5 font-mono text-xs">
+            {options.map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-label={`Last ${n} matches`}
+                title={`Last ${n} matches`}
+                aria-pressed={count === n}
+                onClick={() => { setRange(n === available ? 100 : n); setActive(null); }}
+                className="min-h-8 min-w-8 rounded px-1 text-muted hover:bg-white/5 hover:text-ink aria-pressed:bg-white/10 aria-pressed:text-ink"
+              >
+                {n}
+              </button>
+            ))}
+          </div>
         )}
-      </svg>
-      {h && (
+      </div>
+      {point && (
         <div
-          className="pointer-events-none absolute w-40 rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs shadow-xl"
-          style={{ left: tipLeft, top: tipTop }}
+          role={count ? "slider" : "img"}
+          aria-label={count ? "Rating history" : `Starting rating ${Math.round(point.rating)}`}
+          aria-valuemin={count ? 0 : undefined}
+          aria-valuemax={count || undefined}
+          aria-valuenow={count ? index : undefined}
+          aria-valuetext={count ? `${pointLabel}, ${dateLabel}, rating ${Math.round(point.rating)}${delta === null ? "" : `, change ${changeText(delta)}`}` : undefined}
+          tabIndex={count ? 0 : undefined}
+          className={`relative mt-3 select-none focus-visible:outline-1 focus-visible:outline-accent ${count ? "touch-pan-y cursor-crosshair" : ""}`}
+          onPointerDown={count ? (e) => { e.currentTarget.focus({ preventScroll: true }); inspect(e); } : undefined}
+          onPointerMove={count ? inspect : undefined}
+          onPointerLeave={(e) => { if (e.pointerType !== "touch") setActive(null); }}
+          onPointerCancel={() => setActive(null)}
+          onFocus={() => setActive(count)}
+          onBlur={() => setActive(null)}
+          onKeyDown={(e) => {
+            switch (e.key) {
+              case "Home": setActive(0); break;
+              case "End": setActive(count); break;
+              case "ArrowLeft": case "ArrowDown": setActive(Math.max(0, index - 1)); break;
+              case "ArrowRight": case "ArrowUp": setActive(Math.min(count, index + 1)); break;
+              case "Escape": setActive(null); break;
+              default: return;
+            }
+            e.preventDefault();
+          }}
         >
-          <p className="font-mono text-base font-semibold text-ink">
-            {Math.round(h.rating)}
-            {delta !== null && (
-              <span className={`ml-1.5 text-xs font-normal ${delta >= 0 ? "text-good" : "text-bad"}`}>
-                {delta >= 0 ? "+" : ""}
-                {Math.round(delta)}
-              </span>
+          <svg width="100%" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} preserveAspectRatio="none" aria-hidden="true" className="block font-mono text-[11px]">
+            <defs>
+              <linearGradient id={fill} x2="0" y2="1">
+                <stop stopColor={ACCENT} stopOpacity=".14" />
+                <stop offset="1" stopColor={ACCENT} stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {ticks.map((r) => (
+              <g key={r}>
+                <line x1={LEFT} x2={right} y1={y(r)} y2={y(r)} stroke="currentColor" strokeOpacity=".15" strokeDasharray="3 5" />
+                <text x={LEFT - 10} y={y(r)} dy=".33em" textAnchor="end" className="fill-muted">{r}</text>
+              </g>
+            ))}
+            {count ? (
+              <>
+                {Array.from({ length: intervals + 1 }, (_, i) => {
+                  const n = Math.round(i / intervals * count);
+                  return (
+                    <text key={n} x={x(n)} y={HEIGHT - 4} className="fill-muted" textAnchor={n === 0 ? "start" : n === count ? "end" : "middle"}>
+                      {n === 0 ? "Start" : `#${n}`}
+                    </text>
+                  );
+                })}
+                <path d={`${path} V${BOTTOM} H${LEFT} Z`} fill={`url(#${fill})`} />
+                <path d={path} fill="none" stroke={ACCENT} strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
+                {count <= 16 && series.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.rating)} r="2.8" fill={ACCENT} />)}
+                {active !== null && <line x1={x(index)} x2={x(index)} y1={TOP} y2={BOTTOM} stroke="currentColor" strokeOpacity=".45" />}
+              </>
+            ) : (
+              <>
+                <text x={LEFT + 14} y={y(point.rating) - 13} className="fill-ink font-sans text-sm font-medium">Starting rating</text>
+                <text x={LEFT} y={HEIGHT - 4} className="fill-muted">{pointDate}</text>
+              </>
             )}
-          </p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-muted">
-            <span className="inline-block h-0.5 w-3 rounded" style={{ background: LINE }} />
-            <span className="truncate">{h.label}</span>
-          </p>
-          <p className="text-faint">{new Date(h.at).toLocaleDateString()}</p>
+            <circle cx={x(index)} cy={y(point.rating)} r="9" fill={ACCENT} fillOpacity=".21" />
+            <circle cx={x(index)} cy={y(point.rating)} r="4.5" fill={ACCENT} stroke="var(--color-surface)" strokeWidth="1.5" />
+          </svg>
+          {count > 0 && active !== null && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute rounded-md border border-white/15 bg-bg px-3 py-2 text-xs shadow-lg"
+              style={{
+                width: tooltipWidth,
+                left: Math.max(0, Math.min(width - tooltipWidth, x(index) - tooltipWidth / 2)),
+                ...(y(point.rating) < HEIGHT / 2 ? { bottom: 0 } : { top: 0 }),
+              }}
+            >
+              <p className="flex items-baseline gap-2">
+                <strong className="font-mono text-base">{Math.round(point.rating)}</strong>
+                {delta !== null && <Change value={delta} />}
+              </p>
+              <p className="break-all">{pointLabel}</p>
+              <p className="mt-0.5 text-muted">{dateLabel}</p>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -4,3 +4,4 @@ export * from "./verdicts";
 export * from "./winner";
 export * from "./events";
 export * from "./config";
+export * from "./daily";

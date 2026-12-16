@@ -1,28 +1,23 @@
 import Link from "next/link";
-import { GAME, TIER_LETTERS, conservativeRating, effectiveRd, tierIndex, tierRange } from "@codeza/shared";
+import { GAME, TIER_LETTERS, effectiveRd } from "@codeza/shared";
 import { TierBadge } from "@/components/TierBadge";
 import { getCurrentUser } from "@/lib/auth";
-import { rankedPlayers } from "@/lib/ranking";
+import { tierCounts } from "@/lib/ranking";
+import { rankProgress, rangeLabel } from "@/lib/rankBanner";
+import { BannerPreview } from "./BannerPreview";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Ranks · Codeza" };
 
-function rangeLabel(i: number): string {
-  const { min, max } = tierRange(i);
-  if (min === null) return `below ${max}`;
-  if (max === null) return `${min}+`;
-  return `${min}–${max - 1}`;
-}
-
-export default async function RanksPage() {
-  const [user, players] = await Promise.all([getCurrentUser(), rankedPlayers()]);
-  const counts = new Array<number>(TIER_LETTERS.length).fill(0);
-  for (const p of players) counts[tierIndex(p.rating, p.rd)]++;
+export default async function RanksPage({ searchParams }: { searchParams: Promise<{ tier?: string | string[] }> }) {
+  const now = Date.now();
+  const [user, counts, { tier }] = await Promise.all([getCurrentUser(), tierCounts(now), searchParams]);
 
   const mine = user ? (() => {
-    const rd = effectiveRd(user);
-    return { index: tierIndex(user.rating, rd), score: Math.round(conservativeRating(user.rating, rd)), rd: Math.round(rd) };
+    const rd = effectiveRd(user, now);
+    return { ...rankProgress(user.rating, rd), rd: Math.round(rd) };
   })() : null;
+  const preview = typeof tier === "string" && TIER_LETTERS.includes(tier) ? tier : mine?.tier ?? "A";
 
   // A at the top, Z at the bottom.
   const ladder = TIER_LETTERS.map((letter, i) => ({ letter, i })).reverse();
@@ -34,8 +29,9 @@ export default async function RanksPage() {
         26 letters, from Z at the bottom to A at the top. Your letter comes from your <em>conservative rating</em>: rating − 2·RD.
       </p>
 
-      <div className="mt-8 grid gap-8 md:grid-cols-[minmax(0,22rem)_1fr]">
-        <section aria-labelledby="ladder" className="overflow-hidden rounded-xl border border-line">
+      <div className="mt-8 grid gap-8 md:grid-cols-[minmax(0,22rem)_1fr] md:grid-rows-[auto_1fr]">
+        <BannerPreview key={preview} initialTier={preview} />
+        <section aria-labelledby="ladder" className="overflow-hidden rounded-xl border border-line md:col-start-1 md:row-start-1 md:row-span-2">
           <h2 id="ladder" className="sr-only">The ladder</h2>
           <table className="w-full text-sm">
             <thead className="bg-surface text-left text-xs text-faint">
@@ -47,7 +43,7 @@ export default async function RanksPage() {
             </thead>
             <tbody>
               {ladder.map(({ letter, i }) => {
-                const isMine = mine?.index === i;
+                const isMine = mine?.tier === letter;
                 return (
                   <tr key={letter} className={`border-t border-line ${isMine ? "bg-accent/10" : ""}`} aria-current={isMine ? "true" : undefined}>
                     <td className="px-4 py-1.5">
@@ -57,7 +53,18 @@ export default async function RanksPage() {
                       </span>
                     </td>
                     <td className="px-4 py-1.5 font-mono text-muted">{rangeLabel(i)}</td>
-                    <td className="px-4 py-1.5 text-right font-mono text-faint">{counts[i] || "·"}</td>
+                    <td className="px-4 py-1.5 text-right font-mono text-faint">
+                      {counts[i] ? (
+                        <Link
+                          href={`/leaderboard?tier=${letter}`}
+                          prefetch={false}
+                          aria-label={`View ${counts[i]} ${counts[i] === 1 ? "player" : "players"} in tier ${letter}`}
+                          className="px-1 py-1 text-ink underline decoration-faint underline-offset-4 hover:decoration-ink"
+                        >
+                          {counts[i]}
+                        </Link>
+                      ) : "·"}
+                    </td>
                   </tr>
                 );
               })}
@@ -72,13 +79,13 @@ export default async function RanksPage() {
               <p className="mt-2">
                 Rating <span className="font-mono text-ink">{Math.round(user.rating)}</span>, RD{" "}
                 <span className="font-mono text-ink">{mine.rd}</span>, so your conservative rating is{" "}
-                <span className="font-mono text-ink">{mine.score}</span>: rank <span className="font-semibold text-ink">{TIER_LETTERS[mine.index]}</span>.
+                <span className="font-mono text-ink">{mine.score}</span>, rank <span className="font-semibold text-ink">{mine.tier}</span>.
               </p>
               <p className="mt-2">
                 <Link href={`/profile/${user.username}`} className="underline decoration-faint underline-offset-4 hover:decoration-ink">
                   Your profile
                 </Link>{" "}
-                shows your progress to the next letter and your rating history.
+                shows your rating history and a banner that changes with your rank.
               </p>
             </section>
           )}
@@ -86,10 +93,9 @@ export default async function RanksPage() {
           <section>
             <h2 className="font-semibold text-ink">Why the conservative rating?</h2>
             <p className="mt-2">
-              Codeza uses Glicko-2. Every player has a rating and an RD (rating deviation): how unsure the system still is about that rating.
-              Everyone starts at {GAME.defaultRating} ± {GAME.defaultRd}, which puts a new player at rank Y.
-              Each match lowers your RD, so your letter climbs as you play, even before your rating moves much.
-              A letter is a claim the system is fairly sure of, not a lucky streak.
+              Codeza uses Glicko-2. Rating deviation (RD) measures uncertainty about a player&apos;s rating.
+              Everyone starts with a rating of {GAME.defaultRating} and an RD of {GAME.defaultRd}, which puts a new player at rank Y.
+              As you play more matches, your RD usually falls. Your rank can climb even if your rating barely moves.
             </p>
           </section>
 
@@ -109,11 +115,11 @@ export default async function RanksPage() {
           <section>
             <h2 className="font-semibold text-ink">How ratings move</h2>
             <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>Beating a stronger opponent earns more than beating a weaker one; losing to a weaker one costs more.</li>
+              <li>Beating a stronger opponent earns more than beating a weaker one. Losing to a weaker one costs more.</li>
               <li>While your RD is high your rating moves fast. As it shrinks, each match moves it less.</li>
               <li>
-                Time away makes the system less sure again: your RD grows a little each day you don&apos;t play, so your letter and leaderboard
-                spot slowly slip. Your rating itself stays the same, and one match starts tightening it again.
+                Your RD grows a little each day you don&apos;t play. Your rating stays the same, but your letter and leaderboard
+                spot can slip.
               </li>
               <li>
                 Matchmaking looks for an opponent within ±{GAME.queueInitialWindow} rating and widens the search by {GAME.queueWindowGrowth} every{" "}
