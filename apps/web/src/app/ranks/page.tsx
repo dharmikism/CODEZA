@@ -75,7 +75,7 @@ export default async function RanksPage() {
                 <span className="font-mono text-ink">{mine.score}</span>: rank <span className="font-semibold text-ink">{TIER_LETTERS[mine.index]}</span>.
               </p>
               <p className="mt-2">
-                <Link href={`/profile/${user.username}`} className="text-accent hover:underline">
+                <Link href={`/profile/${user.username}`} className="underline decoration-faint underline-offset-4 hover:decoration-ink">
                   Your profile
                 </Link>{" "}
                 shows your progress to the next letter and your rating history.
@@ -124,7 +124,7 @@ export default async function RanksPage() {
 
           <p className="text-xs text-faint">
             Player counts include everyone who has finished at least one match.{" "}
-            <Link href="/leaderboard" className="text-accent hover:underline">
+            <Link href="/leaderboard" className="underline decoration-faint underline-offset-4 hover:decoration-ink">
               See the leaderboard
             </Link>
             .

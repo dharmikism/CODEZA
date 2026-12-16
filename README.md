@@ -78,6 +78,8 @@ npm run load -- 8        # 8 concurrent matches / 16 bots against the running re
   - If nobody solves the problem in 15 minutes, the match is a draw.
   - A player who forfeits loses. A player who disconnects for more than 30 seconds loses.
   - After a match either player can ask for a **rematch** from the result dialog. The opponent has 60 seconds to accept; the rematch is a normal rated match on a new problem. Leaving the page, queueing again or declining cancels it.
+  - To play someone specific, **Challenge a friend** on /play gives a link. Whoever opens it (after logging in or signing up) can accept, and both players go straight into a normal rated match. A link works for 10 minutes and only while its creator keeps a tab open.
+  - A failing sample or custom run underlines the line your Python error points at, and each `line N` in the error output jumps there.
 - **Ratings:**
   - Ratings use **Glicko-2**, updated once per match.
   - The rank letter comes from the *conservative* rating, `rating − 2·RD`:
@@ -150,7 +152,7 @@ Each player writes a problem (statement, tests, reference solution) for the oppo
 | `MATCH_DURATION_SEC` | `900` | 15 minutes |
 | `RECONNECT_GRACE_SEC` | `30` | disconnect → loss after this |
 | `REMATCH_WINDOW_SEC` | `60` | how long the opponent has to accept a rematch |
-| `CHALLENGE_TTL_MIN` | `10` | How long a challenge link works |
+| `CHALLENGE_TTL_MIN` | `10` | how long a challenge link works |
 | `TRUST_PROXY` | `false` | use `X-Forwarded-For` for rate limits (only behind a proxy) |
 | `COOKIE_SECURE` | `false` | `true` when served over HTTPS |
 | `ADMIN_USERNAMES` | empty | comma-separated usernames who can open `/admin/integrity` (anti-cheat review queue) |

@@ -77,3 +77,4 @@ See the bottom of this file for the live list. Items are checked off as they lan
 - [x] A short chime when a match is found (queue or rematch), for players who switch tabs while waiting; toggle on the play page
 - [x] Challenge a friend: "Challenge a friend" on /play gives a link (8-character code, works for 10 minutes, one per player). Whoever opens it sees who sent it and can accept; both go straight into a rated match. Cancelling, a new link, expiry, starting another match or going offline kills the link. Unit-tested; the edge e2e covers accept, own link, reuse, replace, cancel, expiry, queue match and disconnect.
 - [x] Switching between log in and sign up keeps the ?next= destination (so a challenge link survives creating an account)
+- [x] Simpler look: one neutral grey palette with white primary buttons (no neon accent), plain grey rank badges, sentence-case section labels, a quieter single-column landing page, and an editor theme that matches the page

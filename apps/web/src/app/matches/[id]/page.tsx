@@ -29,7 +29,7 @@ export default async function MatchSummaryPage({ params }: { params: Promise<{ i
       <main className="mx-auto max-w-xl px-4 py-24 text-center">
         <p className="text-lg font-medium">This match is still in progress.</p>
         {isPlayer && (
-          <Link href={`/match/${id}`} className="mt-6 inline-block rounded-lg bg-accent px-5 py-2.5 font-semibold text-accent-ink">
+          <Link href={`/match/${id}`} className="mt-6 inline-block rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-ink">
             Back to the match
           </Link>
         )}
@@ -65,11 +65,11 @@ export default async function MatchSummaryPage({ params }: { params: Promise<{ i
           const accepted = subs.find((s) => s.verdict === "ACCEPTED");
           const shown = accepted ?? last;
           return (
-            <div key={p.userId} className={`rounded-2xl border bg-surface p-5 ${match.winnerId === p.userId ? "border-accent/40" : "border-line"}`}>
+            <div key={p.userId} className={`rounded-xl border bg-surface p-5 ${match.winnerId === p.userId ? "border-accent/40" : "border-line"}`}>
               <div className="flex items-center gap-3">
                 <TierBadge tier={tierOf(p.ratingAfter ?? p.ratingBefore, p.rdAfter ?? p.rdBefore)} />
                 <div className="min-w-0 flex-1">
-                  <Link href={`/profile/${p.user.username}`} className="font-medium hover:text-accent">
+                  <Link href={`/profile/${p.user.username}`} className="font-medium hover:underline underline-offset-4">
                     {p.user.username}
                   </Link>
                   <p className="text-xs text-muted">
@@ -86,7 +86,7 @@ export default async function MatchSummaryPage({ params }: { params: Promise<{ i
                 </div>
               </div>
 
-              <h3 className="mt-5 mb-2 text-xs uppercase tracking-widest text-faint">Submissions</h3>
+              <h3 className="mt-5 mb-2 text-xs text-faint">Submissions</h3>
               {subs.length === 0 ? (
                 <p className="text-sm text-faint">None</p>
               ) : (
@@ -103,7 +103,7 @@ export default async function MatchSummaryPage({ params }: { params: Promise<{ i
                 </ul>
               )}
 
-              <h3 className="mt-5 mb-2 flex items-center gap-2 text-xs uppercase tracking-widest text-faint">
+              <h3 className="mt-5 mb-2 flex items-center gap-2 text-xs text-faint">
                 Integrity log
                 <span className={`rounded px-1.5 py-0.5 text-[10px] normal-case tracking-normal ${ac.flagged ? "bg-warn/15 text-warn" : "bg-good/10 text-good"}`}>
                   {ac.flagged ? "worth a look" : "nothing unusual"}
@@ -136,7 +136,7 @@ export default async function MatchSummaryPage({ params }: { params: Promise<{ i
       </section>
 
       <div className="mt-8 flex gap-3">
-        <Link href="/play" className="rounded-lg bg-accent px-5 py-2.5 font-semibold text-accent-ink hover:brightness-110">
+        <Link href="/play" className="rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-ink hover:bg-white">
           Play again
         </Link>
         {isPlayer && (

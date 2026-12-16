@@ -55,10 +55,10 @@ export function ChallengeClient({ code }: { code: string }) {
 
   if (error && !info) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-8 text-center">
+      <section className="rounded-xl border border-line bg-surface p-8 text-center">
         <h1 className="text-xl font-semibold">This link no longer works</h1>
         <p className="mt-2 text-sm text-muted">{error}</p>
-        <Link href="/play" className="mt-6 inline-block rounded-lg bg-accent px-5 py-2.5 font-semibold text-accent-ink hover:brightness-110">
+        <Link href="/play" className="mt-6 inline-block rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-ink hover:bg-white">
           Go to Play
         </Link>
       </section>
@@ -71,7 +71,7 @@ export function ChallengeClient({ code }: { code: string }) {
 
   if (info.own) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-8 text-center">
+      <section className="rounded-xl border border-line bg-surface p-8 text-center">
         <h1 className="text-xl font-semibold">This is your own challenge</h1>
         <p className="mt-2 text-sm text-muted">Send the link to a friend. The match starts as soon as they accept.</p>
         <Link href="/play" className="mt-6 inline-block rounded-lg border border-line px-5 py-2.5 text-sm hover:bg-surface-2">
@@ -82,7 +82,7 @@ export function ChallengeClient({ code }: { code: string }) {
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-8 text-center">
+    <section className="rounded-xl border border-line bg-surface p-8 text-center">
       <div className="flex justify-center">
         <TierBadge tier={info.tier} size="lg" />
       </div>
@@ -103,7 +103,7 @@ export function ChallengeClient({ code }: { code: string }) {
         <button
           onClick={accept}
           disabled={busy || !connected}
-          className="rounded-lg bg-accent px-8 py-3 font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"
+          className="rounded-lg bg-accent px-8 py-3 font-medium text-accent-ink hover:bg-white disabled:opacity-50"
         >
           {busy ? "Starting…" : "Accept"}
         </button>

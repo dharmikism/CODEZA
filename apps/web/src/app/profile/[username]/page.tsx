@@ -56,12 +56,12 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-12">
-      <section className="flex flex-wrap items-center gap-6 rounded-2xl border border-line bg-surface p-6">
+      <section className="flex flex-wrap items-center gap-6 rounded-xl border border-line bg-surface p-6">
         <TierBadge tier={tier} size="xl" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-3xl font-semibold">{user.username}</h1>
           <p className="mt-1 text-sm text-muted">
-            <Link href="/ranks" className="hover:text-accent hover:underline">
+            <Link href="/ranks" className="hover:underline decoration-faint underline-offset-4 hover:decoration-ink">
               Tier {tier}
             </Link>
             {position > 0 && <> · #{position} on the leaderboard</>} · joined {user.createdAt.toLocaleDateString()}
@@ -93,17 +93,17 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
       </section>
 
       {chart.length >= 2 && (
-        <section className="mt-6 rounded-2xl border border-line bg-surface p-5">
-          <h2 className="mb-3 text-sm font-medium uppercase tracking-widest text-muted">Rating history</h2>
+        <section className="mt-6 rounded-xl border border-line bg-surface p-5">
+          <h2 className="mb-3 text-sm font-medium text-muted">Rating history</h2>
           <RatingChart points={chart} />
         </section>
       )}
 
-      <h2 className="mt-10 mb-3 text-sm font-medium uppercase tracking-widest text-muted">Recent matches</h2>
+      <h2 className="mt-10 mb-3 text-sm font-medium text-muted">Recent matches</h2>
       {history.length === 0 ? (
         <p className="rounded-xl border border-line bg-surface p-6 text-sm text-muted">
           No matches yet.{" "}
-          <Link href="/play" className="text-accent hover:underline">
+          <Link href="/play" className="underline decoration-faint underline-offset-4 hover:decoration-ink">
             Play one
           </Link>
           .
@@ -141,7 +141,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
                     </td>
                     <td className="px-4 py-2.5">
                       {opp ? (
-                        <Link href={`/profile/${opp.user.username}`} className="hover:text-accent">
+                        <Link href={`/profile/${opp.user.username}`} className="hover:underline underline-offset-4">
                           {opp.user.username}
                         </Link>
                       ) : (

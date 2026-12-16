@@ -122,7 +122,7 @@ export function PlayClient() {
   const linkLeft = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-line bg-surface p-10">
+    <section className="relative overflow-hidden rounded-xl border border-line bg-surface p-10">
       <div className="flex flex-col items-center text-center">
         {status.state === "searching" ? (
           <>
@@ -142,17 +142,14 @@ export function PlayClient() {
           </>
         ) : (
           <>
-            <div className="grid h-28 w-28 place-items-center rounded-full border border-line bg-surface-2">
-              <span className="font-mono text-4xl font-bold text-accent">1v1</span>
-            </div>
-            <h1 className="mt-8 text-2xl font-semibold">Ranked match</h1>
+            <h1 className="mt-4 text-2xl font-semibold">Ranked match</h1>
             <p className="mt-2 max-w-md text-sm text-muted">
               15 minutes, one Python problem, hidden tests. First to pass every test wins. Paste events and tab switches are logged.
             </p>
             <button
               onClick={join}
               disabled={!connected}
-              className="mt-8 rounded-lg bg-accent px-8 py-3 font-semibold text-accent-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-8 rounded-lg bg-accent px-8 py-3 font-medium text-accent-ink hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               {connected ? "Find match" : "Connecting…"}
             </button>

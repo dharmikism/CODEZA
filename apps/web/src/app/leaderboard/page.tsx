@@ -16,14 +16,14 @@ export default async function LeaderboardPage() {
       <h1 className="text-3xl font-semibold">Leaderboard</h1>
       <p className="mt-1 text-sm text-muted">
         Ranked by conservative rating (rating − 2·RD). Playing tightens your RD; time away loosens it.{" "}
-        <Link href="/ranks" className="text-accent hover:underline">
+        <Link href="/ranks" className="underline decoration-faint underline-offset-4 hover:decoration-ink">
           How ranks work
         </Link>
       </p>
       {rows.length === 0 ? (
         <p className="mt-8 rounded-xl border border-line bg-surface p-6 text-sm text-muted">
           Nobody has played yet.{" "}
-          <Link href="/play" className="text-accent hover:underline">
+          <Link href="/play" className="underline decoration-faint underline-offset-4 hover:decoration-ink">
             Be the first
           </Link>
           .
@@ -44,7 +44,7 @@ export default async function LeaderboardPage() {
                 <tr key={r.id} className={`border-t border-line ${r.id === session?.userId ? "bg-accent/5" : "hover:bg-surface/60"}`}>
                   <td className="px-4 py-2.5 font-mono text-faint">{i + 1}</td>
                   <td className="px-4 py-2.5">
-                    <Link href={`/profile/${r.username}`} className="flex items-center gap-3 hover:text-accent">
+                    <Link href={`/profile/${r.username}`} className="flex items-center gap-3 hover:underline underline-offset-4">
                       <TierBadge tier={tierOf(r.rating, r.rd)} size="sm" />
                       <span className="font-medium">{r.username}</span>
                     </Link>

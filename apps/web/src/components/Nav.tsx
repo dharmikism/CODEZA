@@ -45,7 +45,7 @@ export async function Nav() {
               <Link href="/login" className="rounded-md px-2 py-1.5 text-muted hover:text-ink sm:px-3">
                 Log in
               </Link>
-              <Link href="/signup" className="whitespace-nowrap rounded-md bg-accent px-2.5 py-1.5 font-medium text-accent-ink hover:brightness-110 sm:px-3">
+              <Link href="/signup" className="whitespace-nowrap rounded-md bg-accent px-2.5 py-1.5 font-medium text-accent-ink hover:bg-white sm:px-3">
                 Sign up
               </Link>
             </>

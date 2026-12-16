@@ -213,6 +213,34 @@ async function main() {
     if (!b.url().startsWith(BASE)) throw new Error(`left the site: ${b.url()}`);
     ok("login ignores an off-site ?next= redirect");
 
+    // Challenge link: A creates one on /play, B opens it and accepts.
+    await a.goto(`${BASE}/play`);
+    await a.click('button:has-text("Challenge a friend")');
+    const link = await a.inputValue('input[aria-label="Challenge link"]');
+    if (!/\/challenge\/[2-9A-Z]{8}$/.test(link)) throw new Error(`challenge link: ${link}`);
+    await shot(a, "challenge-link");
+    // Someone logged out is sent to log in, and "Create an account" keeps the link as the destination.
+    const ctxC = await browser.newContext();
+    const c = await ctxC.newPage();
+    await c.goto(link);
+    await c.waitForURL("**/login?next=**");
+    const signupHref = await c.getAttribute('a:has-text("Create an account")', "href");
+    await ctxC.close();
+    if (!signupHref?.includes(encodeURIComponent(new URL(link).pathname))) throw new Error(`signup link drops ?next=: ${signupHref}`);
+    ok("a logged-out friend is sent to log in, and signing up keeps the challenge");
+    await b.goto(link);
+    await b.waitForSelector(`text=${players[0].username} challenges you`);
+    await shot(b, "challenge-accept");
+    await b.click('button:has-text("Accept")');
+    await Promise.all([a.waitForURL("**/match/**", { timeout: 30_000 }), b.waitForURL("**/match/**", { timeout: 30_000 })]);
+    if (a.url() !== b.url() || a.url().endsWith(matchId)) throw new Error(`challenge: ${a.url()} vs ${b.url()}`);
+    ok("challenge: link, accept, both players in a new match");
+    await a.waitForSelector("text=Examples", { timeout: 30_000 });
+    b.once("dialog", (d) => d.accept());
+    await b.waitForSelector('button:has-text("forfeit")', { timeout: 30_000 });
+    await b.click('button:has-text("forfeit")');
+    await a.waitForSelector("text=Victory", { timeout: 20_000 });
+
     const events = await prisma.antiCheatEvent.groupBy({ by: ["type"], where: { matchId }, _count: true });
     console.log("  anti-cheat events:", events.map((e) => `${e.type}×${e._count}`).join(", ") || "none");
     const count = (t: string) => events.find((e) => e.type === t)?._count ?? 0;

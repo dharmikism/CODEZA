@@ -80,13 +80,13 @@ export default async function IntegrityReviewPage({ searchParams }: { searchPara
               {rows.map(({ m, p, s, solveMs }) => (
                 <tr key={`${m.id}:${p.userId}`} className="border-t border-line hover:bg-surface/60">
                   <td className="px-4 py-2.5">
-                    <Link href={`/profile/${p.user.username}`} className="font-medium hover:text-accent">
+                    <Link href={`/profile/${p.user.username}`} className="font-medium hover:underline underline-offset-4">
                       {p.user.username}
                     </Link>
                     {s.flagged && <span className="ml-2 rounded bg-warn/15 px-1.5 py-0.5 text-[10px] text-warn">flagged</span>}
                   </td>
                   <td className="px-4 py-2.5">
-                    <Link href={`/matches/${m.id}`} className="text-accent hover:underline">
+                    <Link href={`/matches/${m.id}`} className="underline decoration-faint underline-offset-4 hover:decoration-ink">
                       {timeAgo(m.startedAt)}
                     </Link>
                   </td>

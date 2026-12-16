@@ -368,7 +368,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       <main className="mx-auto max-w-md px-4 py-24 text-center">
         <p className="text-lg font-medium">Can&apos;t open this match</p>
         <p className="mt-2 text-sm text-muted">{loadError}</p>
-        <Link href="/play" className="mt-6 inline-block rounded-lg bg-accent px-5 py-2.5 font-semibold text-accent-ink">
+        <Link href="/play" className="mt-6 inline-block rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-ink">
           Back to play
         </Link>
       </main>
@@ -437,7 +437,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
             <button
               onClick={submit}
               disabled={!live || !!busy || pending || solved}
-              className="rounded-md bg-accent px-4 py-1.5 text-sm font-semibold text-accent-ink hover:brightness-110 disabled:opacity-40"
+              className="rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-accent-ink hover:bg-white disabled:opacity-40"
             >
               {pending ? "Judging…" : solved ? "Solved" : "Submit"}
             </button>
@@ -445,7 +445,22 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
           <div className="min-h-0 flex-1">
             <Editor
               language="python"
-              theme="vs-dark"
+              theme="codeza"
+              beforeMount={(monaco) =>
+                monaco.editor.defineTheme("codeza", {
+                  base: "vs-dark",
+                  inherit: true,
+                  rules: [],
+                  colors: {
+                    "editor.background": "#0b0b0c",
+                    "editor.lineHighlightBackground": "#ffffff08",
+                    "editor.lineHighlightBorder": "#00000000",
+                    "editorLineNumber.foreground": "#4b4b52",
+                    "editorLineNumber.activeForeground": "#a1a1aa",
+                    "editorIndentGuide.background1": "#232326",
+                  },
+                })
+              }
               defaultValue={initialCode}
               path={`match-${matchId}.py`}
               onChange={onChange}
@@ -643,7 +658,7 @@ function ProblemPanel({ state }: { state: MatchStateDTO }) {
       <div className="statement mt-3 text-[15px]">
         <ReactMarkdown remarkPlugins={[remarkGfm]}>{p.statement}</ReactMarkdown>
       </div>
-      <h3 className="mt-6 mb-2 text-xs font-medium uppercase tracking-widest text-muted">Examples</h3>
+      <h3 className="mt-6 mb-2 text-xs font-medium text-muted">Examples</h3>
       <div className="space-y-3">
         {p.samples.map((s, i) => (
           <div key={i} className="grid grid-cols-2 gap-2">
@@ -660,7 +675,7 @@ function IOBlock({ label, text, tone }: { label: string; text: string; tone?: "g
   const border = tone === "good" ? "border-good/40" : tone === "bad" ? "border-bad/40" : "border-line";
   return (
     <div className={`min-w-0 rounded-lg border ${border} bg-surface`}>
-      <p className="border-b border-line px-3 py-1 text-[11px] uppercase tracking-wider text-faint">{label}</p>
+      <p className="border-b border-line px-3 py-1 text-[11px] text-faint">{label}</p>
       <pre className="max-h-48 overflow-auto px-3 py-2 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-all">
         {text.length > 2000 ? text.slice(0, 2000) + "\n…" : text || <span className="text-faint">(empty)</span>}
       </pre>

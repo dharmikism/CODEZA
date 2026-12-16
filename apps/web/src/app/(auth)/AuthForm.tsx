@@ -80,7 +80,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           />
         </label>
         {error && <p className="rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad">{error}</p>}
-        <button disabled={busy} className="w-full rounded-lg bg-accent py-2.5 font-semibold text-accent-ink hover:brightness-110 disabled:opacity-60">
+        <button disabled={busy} className="w-full rounded-lg bg-accent py-2.5 font-medium text-accent-ink hover:bg-white disabled:opacity-60">
           {busy ? "…" : mode === "login" ? "Log in" : "Sign up"}
         </button>
       </form>
@@ -88,14 +88,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         {mode === "login" ? (
           <>
             New here?{" "}
-            <Link href={`/signup${carry}`} className="text-accent hover:underline">
+            <Link href={`/signup${carry}`} className="underline decoration-faint underline-offset-4 hover:decoration-ink">
               Create an account
             </Link>
           </>
         ) : (
           <>
             Already have an account?{" "}
-            <Link href={`/login${carry}`} className="text-accent hover:underline">
+            <Link href={`/login${carry}`} className="underline decoration-faint underline-offset-4 hover:decoration-ink">
               Log in
             </Link>
           </>

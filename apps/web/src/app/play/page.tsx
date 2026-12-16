@@ -16,7 +16,7 @@ export default async function PlayPage() {
   return (
     <main className="mx-auto grid max-w-5xl gap-6 px-4 py-12 md:grid-cols-[1fr_300px]">
       <PlayClient />
-      <aside className="h-fit rounded-2xl border border-line bg-surface p-5">
+      <aside className="h-fit rounded-xl border border-line bg-surface p-5">
         <div className="flex items-center gap-4">
           <TierBadge tier={tier} size="lg" />
           <div>
