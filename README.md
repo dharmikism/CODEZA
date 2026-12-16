@@ -39,6 +39,10 @@ docker compose --profile full up --build      # Postgres + migrate/seed + realti
 
 The realtime container mounts `/var/run/docker.sock` so it can start sandbox containers on the host Docker daemon. This works with Docker Desktop on Windows/macOS and on Linux. Use either this **or** `npm run dev`, not both (same ports). Stop it with `docker compose --profile full down`.
 
+### Put it online
+
+[docs/DEPLOY.md](docs/DEPLOY.md) puts Codeza on your own server and domain with HTTPS. It is one command on a fresh Ubuntu server: `deploy/install.sh` sets up Docker, the gVisor sandbox, secrets, the firewall, daily backups and the certificate.
+
 ### Play a match against yourself
 
 1. Open http://localhost:3000 in a normal window and sign up (e.g. `alice`).
