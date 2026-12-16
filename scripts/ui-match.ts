@@ -53,7 +53,7 @@ async function setCode(page: Page, code: string) {
 async function main() {
   const browser = await chromium.launch();
   const ctxA = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const ctxB = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctxB = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
   const [a, b] = await Promise.all([ctxA.newPage(), ctxB.newPage()]);
   for (const [p, n] of [[a, "A"], [b, "B"]] as const) {
     p.on("pageerror", (e) => console.log(`  [${n} page error] ${e.message}`));
@@ -124,6 +124,29 @@ async function main() {
     if (cursorLine !== 3) throw new Error(`clicking "line 3" put the cursor on line ${cursorLine}`);
     ok("a runtime error is marked on its line in the editor, and the traceback links to it");
     await shot(b, "b-runtime-error");
+
+    // Pasting from outside the editor is refused; copying and pasting your own code still works.
+    const codeOf = (pg: typeof b) => pg.evaluate(() => (window as any).monaco.editor.getModels()[0].getValue() as string);
+    const clipboard = (pg: typeof b, text: string) => pg.evaluate((t) => navigator.clipboard.writeText(t), text);
+    await setCode(b, "x = 1\n");
+    await b.click(".monaco-editor .view-lines");
+    await b.keyboard.press("Control+End");
+    await clipboard(b, "import os\nprint(os.listdir())\n");
+    await b.keyboard.press("Control+V");
+    await b.waitForSelector("text=Pasting from outside the editor is off", { timeout: 5_000 });
+    if ((await codeOf(b)) !== "x = 1\n") throw new Error(`outside paste got in: ${JSON.stringify(await codeOf(b))}`);
+    await b.keyboard.press("Control+A");
+    await b.keyboard.press("Control+C");
+    await b.keyboard.press("Control+End");
+    await b.keyboard.press("Control+V");
+    await b.waitForFunction(() => (window as any).monaco.editor.getModels()[0].getValue().split("x = 1").length === 3, null, { timeout: 5_000 });
+    // A paste that bypasses the clipboard event (as the right-click menu does) is taken back out.
+    const before = await codeOf(b);
+    await b.evaluate(() => (window as any).monaco.editor.getEditors()[0].trigger("keyboard", "paste", { text: "print(42)\n" }));
+    await b.waitForTimeout(300);
+    if ((await codeOf(b)) !== before) throw new Error(`menu paste got in: ${JSON.stringify(await codeOf(b))}`);
+    ok("outside pastes are refused with a notice; copying and pasting your own code works");
+    await shot(b, "b-paste-blocked");
 
     // A types something to trigger "typing" for B, then runs samples with the reference.
     await a.click(".monaco-editor");

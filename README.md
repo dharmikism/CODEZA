@@ -99,7 +99,8 @@ npm run load -- 8        # 8 concurrent matches / 16 bots against the running re
 
   Inside the container, `harness.py` runs each test in its own process with CPU, address-space, file-size and output limits.
 - **Hidden tests never leave the server.** Players only see "failed on test 7" and the verdict. Error messages are shown only for sample tests and syntax errors.
-- **Anti-cheat (logging only):**
+- **No pasting from outside.** In a match, the editor refuses text pasted or dropped from anywhere else, and the player gets a short notice. Cutting, copying and pasting your own code still works. This is a client-side check, so it keeps honest players honest rather than stopping a determined cheater.
+- **Anti-cheat (logging):**
   - The client logs pastes (with character counts), large non-typed inserts, tab switches and window blur/focus. It sends them to the server in batches.
   - The match summary shows an integrity log for each player. Nothing is penalized automatically.
 

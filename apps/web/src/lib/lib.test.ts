@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { safeNext } from "./safeNext";
+import { isOwnText } from "./pasteGuard";
 import { clientIp, ipLimit, isLimited, rateLimit, recordHit } from "./rateLimit";
 
 const ORIGIN = "http://localhost:3000";
@@ -120,4 +121,14 @@ test("integrity: counts pastes, inserts, tab switches and time away", async () =
   assert.equal(s.tabSwitches, 4);
   assert.equal(s.hiddenMs, (30 + 30 + 10) * 1000);
   assert.equal(s.flagged, true); // pasted more than 200 characters
+});
+
+test("pasteGuard: own code may be pasted back, outside text may not", () => {
+  const code = "def solve(n):\n    return n * 2\n\nprint(solve(int(input())))\n";
+  assert.equal(isOwnText("return n * 2", [code]), true);
+  assert.equal(isOwnText("  def solve(n):\r\n      return n * 2", [code]), true); // indentation and line endings may differ
+  assert.equal(isOwnText("   \n", [code]), true); // nothing but whitespace
+  assert.equal(isOwnText("import heapq", [code]), false);
+  assert.equal(isOwnText("return n * 3", ["", code]), false);
+  assert.equal(isOwnText("x = 1", []), false);
 });

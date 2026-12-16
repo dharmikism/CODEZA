@@ -22,6 +22,7 @@ import { TierBadge } from "@/components/TierBadge";
 import { call, getSocket, useSocketConnected, type CodezaSocket } from "@/lib/socket";
 import { useAntiCheat } from "@/lib/useAntiCheat";
 import { errorLocation, lineRefs } from "@/lib/pyErrors";
+import { isOwnText, PASTE_BLOCKED_TEXT } from "@/lib/pasteGuard";
 import { playMatchFound, unlockSound } from "@/lib/sound";
 import { ResultOverlay, rematchClosedText } from "./ResultOverlay";
 
@@ -302,8 +303,48 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       // Monaco handles Ctrl+Enter itself, so the window listener never sees it while typing.
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => void actions.current.runSamples());
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => void actions.current.submit());
+      // No pasting from outside the editor: only text copied or cut from your own code may go back in.
+      let copiedFrom = ""; // the code as it was when the player last copied or cut
+      let checked = false; // the paste in progress already passed the clipboard check below
+      const codeNow = () => ed.getModel()?.getValue() ?? "";
+      const remember = () => {
+        copiedFrom = codeNow();
+      };
+      const onDomPaste = (e: ClipboardEvent) => {
+        if (isOwnText(e.clipboardData?.getData("text/plain") ?? "", [copiedFrom, codeNow()])) {
+          checked = true;
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        notify(PASTE_BLOCKED_TEXT, "info");
+      };
+      const onDrop = (e: DragEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        notify(PASTE_BLOCKED_TEXT, "info");
+      };
+      const dom = ed.getDomNode();
+      const listeners = [
+        ["copy", remember],
+        ["cut", remember],
+        ["paste", onDomPaste],
+        ["drop", onDrop],
+      ] as [string, EventListener][];
+      for (const [type, fn] of listeners) dom?.addEventListener(type, fn, true);
+      ed.onDidDispose(() => {
+        for (const [type, fn] of listeners) dom?.removeEventListener(type, fn, true);
+      });
       ed.onDidPaste((e) => {
         const text = ed.getModel()?.getValueInRange(e.range) ?? "";
+        const passed = checked;
+        checked = false;
+        if (!passed && !isOwnText(text, [copiedFrom])) {
+          // A paste that skipped the clipboard event (the right-click menu, an extension): take it back out.
+          setTimeout(() => ed.trigger("paste-guard", "undo", null), 0);
+          notify(PASTE_BLOCKED_TEXT, "info");
+          return;
+        }
         antiCheat.onPaste(text.length, text.split("\n").length);
       });
       ed.onDidChangeModelContent((e) => {
@@ -311,7 +352,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
       });
       ed.focus();
     },
-    [antiCheat],
+    [antiCheat, notify],
   );
 
   const remainingMs = state ? Math.max(0, state.endsAt - (now + clockOffset)) : 0;
@@ -474,6 +515,7 @@ export function MatchRoom({ matchId, userId }: { matchId: string; userId: string
                 readOnly: !live,
                 automaticLayout: true,
                 padding: { top: 12 },
+                dropIntoEditor: { enabled: false },
               }}
             />
           </div>
