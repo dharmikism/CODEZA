@@ -24,6 +24,8 @@ npm run setup                 # .env from .env.example, Postgres up, sandbox ima
 npm run dev                   # web on :3000, realtime on :4000
 ```
 
+**On Windows:** after cloning, double-click `start.bat`. It starts Docker Desktop if needed and, on the first run only, installs packages, builds the sandbox and loads the problems. Then it starts the app and opens http://localhost:3000.
+
 npm 11 may block package install scripts. If `npm install` warns about "install-scripts", run
 `npm install-scripts approve prisma @prisma/client @prisma/engines esbuild` and then `npm rebuild`.
 The approved list is already in `package.json` under `allowScripts`.
